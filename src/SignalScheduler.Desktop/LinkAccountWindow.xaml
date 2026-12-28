@@ -1,39 +1,11 @@
 <Window x:Class="SignalScheduler.Desktop.LinkAccountWindow"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Title="连接 Signal 账号" Height="765" Width="560" MinHeight="740"
- WindowStartupLocation="CenterOwner" ResizeMode="CanMinimize"
- Background="#0A192A" Foreground="#F0F5FC">
+ Title="连接 Signal 账号" Height="700" Width="538" MinHeight="455" MinWidth="460" MaxHeight="{Binding Source={x:Static SystemParameters.WorkArea},Path=Height}"
+ WindowStartupLocation="CenterOwner" ResizeMode="CanResize"
+ Style="{StaticResource Dialog}">
  <Window.Resources>
-  <Style TargetType="Button" BasedOn="{StaticResource ReadableButtonBase}">
-   <Setter Property="Background" Value="#203F5A"/>
-   <Setter Property="Foreground" Value="#FFFFFF"/>
-   <Style.Triggers>
-    <Trigger Property="IsEnabled" Value="False">
-     <Setter Property="Background" Value="#26415A"/>
-     <Setter Property="Foreground" Value="#B8C9D9"/>
-    </Trigger>
-   </Style.Triggers>
-  </Style>
-  <Style x:Key="FinishAccountButton" TargetType="Button" BasedOn="{StaticResource ReadableButtonBase}">
-   <Setter Property="Background" Value="#117D5B"/>
-   <Setter Property="Foreground" Value="#FFFFFF"/>
-   <Setter Property="BorderBrush" Value="#2EA981"/>
-   <Setter Property="BorderThickness" Value="1"/>
-   <Setter Property="Cursor" Value="Hand"/>
-   <Setter Property="Template">
-    <Setter.Value>
-     <ControlTemplate TargetType="Button">
-      <Border Background="{TemplateBinding Background}"
-       BorderBrush="{TemplateBinding BorderBrush}"
-       BorderThickness="{TemplateBinding BorderThickness}"
-       CornerRadius="6" Padding="{TemplateBinding Padding}">
-       <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
-        RecognizesAccessKey="True" TextElement.Foreground="{TemplateBinding Foreground}"/>
-      </Border>
-     </ControlTemplate>
-    </Setter.Value>
-   </Setter>
+  <Style x:Key="FinishAccountButton" TargetType="Button" BasedOn="{StaticResource Primary}">
    <Style.Triggers>
     <Trigger Property="IsEnabled" Value="False">
      <Setter Property="Background" Value="#292E36"/>
@@ -41,65 +13,40 @@
      <Setter Property="BorderBrush" Value="#444C57"/>
      <Setter Property="Cursor" Value="Arrow"/>
     </Trigger>
-    <Trigger Property="IsMouseOver" Value="True">
-     <Setter Property="Background" Value="#18976D"/>
-    </Trigger>
    </Style.Triggers>
   </Style>
  </Window.Resources>
- <Grid Margin="28,24">
-  <Grid.RowDefinitions>
-   <RowDefinition Height="Auto"/><RowDefinition Height="17"/>
-   <RowDefinition Height="296"/><RowDefinition Height="20"/>
-   <RowDefinition Height="Auto"/><RowDefinition Height="14"/>
-   <RowDefinition Height="Auto"/><RowDefinition Height="18"/>
-   <RowDefinition Height="Auto"/>
-   <RowDefinition Height="*"/>
-   <RowDefinition Height="Auto"/>
-  </Grid.RowDefinitions>
-  <StackPanel>
-   <TextBlock Text="扫码连接账号" FontSize="25" FontWeight="SemiBold"/>
-   <TextBlock Text="手机 Signal → 设置 → 已连接设备 → 连接新设备"
-     Foreground="#A8C6DF" Margin="0,7,0,0" TextWrapping="Wrap"/>
-   <TextBlock x:Name="ExpectedAccountText" Visibility="Collapsed"
-     Foreground="#E9BE84" Margin="0,7,0,0" TextWrapping="Wrap"/>
-  </StackPanel>
-  <Border Grid.Row="2" Background="White" CornerRadius="13"
-   Padding="17" Width="295" Height="295" HorizontalAlignment="Center">
-   <Image x:Name="QrImage" Stretch="Uniform"/>
-  </Border>
-  <StackPanel Grid.Row="4">
-   <TextBlock Text="账号备注" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8"/>
-   <TextBox x:Name="RemarkBox" MaxLength="80" Height="44"
-    VerticalContentAlignment="Center" FontSize="14"
-    Background="#1C344C" BorderBrush="#52718E"
-    Foreground="#F4F7FD" Padding="12,7"
-    ToolTip="例如：工作号1；备注仅保存在本地，可随时修改"/>
-   <TextBlock Text="在这里直接填写，扫码成功后将自动保存到账号管理。可留空稍后设置。"
-    Margin="0,6,0,0" Foreground="#ABC6DC" FontSize="12" TextWrapping="Wrap"/>
-  </StackPanel>
-  <Border Grid.Row="6" Background="#132B41" CornerRadius="8"
-   Padding="12,10">
-   <StackPanel>
-    <TextBlock x:Name="StatusText" Text="正在创建二维码…"
-     FontSize="14" FontWeight="SemiBold" Foreground="#B6DDFA"
-     TextWrapping="Wrap"/>
-    <TextBlock x:Name="DetailText" Foreground="#AAC6DC" FontSize="12"
-     TextWrapping="Wrap" Margin="0,5,0,0"/>
+ <Grid Margin="22,18">
+  <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+   <StackPanel Margin="0,0,5,0">
+    <TextBlock Text="扫码连接账号" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+    <TextBlock Text="手机 Signal → 设置 → 已连接设备 → 连接新设备" HorizontalAlignment="Center"
+     Foreground="{StaticResource TextSecondary}" Margin="0,7,0,0" TextWrapping="Wrap"/>
+    <TextBlock x:Name="ExpectedAccountText" Visibility="Collapsed" TextWrapping="Wrap" HorizontalAlignment="Center"
+     Foreground="{StaticResource Warning}" Margin="0,7,0,0"/>
+    <Border Background="White" CornerRadius="14" Padding="17" Width="295" Height="295"
+     HorizontalAlignment="Center" Margin="0,16">
+     <Image x:Name="QrImage" Stretch="Uniform" AutomationProperties.Name="Signal 连接二维码"/>
+    </Border>
+    <TextBlock Text="账号备注（可选）" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,7"/>
+    <TextBox x:Name="RemarkBox" MaxLength="80" Height="38" VerticalContentAlignment="Center"
+     FontSize="14" ToolTip="例如工作号 1。备注仅保存在本机，之后可以修改。"/>
+    <TextBlock Text="扫码成功后自动保存，也可稍后在账号管理中修改。" Margin="0,6,0,0"
+     Style="{StaticResource Caption}" TextWrapping="Wrap"/>
+    <Border Style="{StaticResource Panel}" Padding="12,9" Margin="0,13,0,0">
+     <StackPanel>
+      <TextBlock x:Name="StatusText" Text="正在创建二维码…" FontWeight="SemiBold" TextWrapping="Wrap"/>
+      <TextBlock x:Name="DetailText" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+     </StackPanel>
+    </Border>
    </StackPanel>
-  </Border>
-  <StackPanel Grid.Row="8" Orientation="Horizontal"
-   HorizontalAlignment="Right">
-   <Button Content="重新生成二维码" Click="Regenerate_Click"
-    Background="#203F5A" Foreground="White" BorderBrush="#4B6D8C"
-    Padding="14,9" MinHeight="40" Margin="0,0,10,0"/>
-   <Button x:Name="FinishButton" Content="保存备注并完成"
-    Click="Finish_Click" IsEnabled="False"
-    Style="{StaticResource FinishAccountButton}"
-    Padding="17,9" MinHeight="40" Margin="0,0,10,0"/>
-   <Button Content="取消" Click="Close_Click"
-    Background="#1B344D" Foreground="White"
-    Padding="15,9" MinHeight="40"/>
-  </StackPanel>
+  </ScrollViewer>
+  <DockPanel Grid.Row="1" LastChildFill="False" Margin="0,12,0,0">
+   <Button Content="重新生成二维码" Click="Regenerate_Click" MinHeight="38" Padding="10,5"/>
+   <Button x:Name="FinishButton" DockPanel.Dock="Right" Content="保存备注并完成" Click="Finish_Click"
+    IsEnabled="False" Style="{StaticResource FinishAccountButton}" Padding="13,5" MinHeight="38"/>
+   <Button Content="取消" DockPanel.Dock="Right" Click="Close_Click" Style="{StaticResource Quiet}" Margin="0,0,9,0"/>
+  </DockPanel>
  </Grid>
 </Window>

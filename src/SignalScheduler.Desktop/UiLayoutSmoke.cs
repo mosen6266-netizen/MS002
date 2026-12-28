@@ -186,6 +186,7 @@ internal static class UiLayoutSmoke
             }
             finally{colorHost.Close();}
 
+            UiLayoutPreview.Run(path,report);
             report.AppendLine("PASS: all measured columns exceed their minimum widths.");
             File.WriteAllText(path,report.ToString());
             return 0;

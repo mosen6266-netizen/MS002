@@ -45,7 +45,7 @@ public partial class LicenseWindow : UserControl
         {
             if(serial!=_statusRequestSerial)return;
             StateText.Text="查询失败";
-            StateText.Foreground=Brushes.IndianRed;
+            StateText.Foreground=(Brush)FindResource("Danger");
             FeedbackText.Text=$"授权查询失败：{ex.Message}";
         }
     }
@@ -63,7 +63,7 @@ public partial class LicenseWindow : UserControl
             _=>"等待授权校验"
         };
         StateText.Foreground=status.State is "active" or "active-offline"
-            ?Brushes.LightGreen:Brushes.Gold;
+            ?(Brush)FindResource("Positive"):(Brush)FindResource("Warning");
         TypeText.Text=$"卡密类型：{(string.IsNullOrWhiteSpace(status.TypeName)?"—":status.TypeName)}";
         ExpiryText.Text=status.ExpiresAt>0
             ?$"到期时间：{DateTimeOffset.FromUnixTimeSeconds(status.ExpiresAt).ToLocalTime():yyyy-MM-dd HH:mm}"
