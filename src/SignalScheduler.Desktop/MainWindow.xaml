@@ -118,7 +118,7 @@
      <Image Source="pack://application:,,,/signal-brand.png" Width="26" Height="26" RenderOptions.BitmapScalingMode="HighQuality"/>
      <TextBlock Text="Signal 调度台" FontSize="15" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"/>
      <Border Background="{StaticResource Hover}" CornerRadius="4" Padding="7,2" Margin="12,0,0,0" VerticalAlignment="Center">
-      <TextBlock Text="V9.1.0" FontSize="11" Foreground="{StaticResource TextSecondary}"/>
+      <TextBlock Text="V9.1.0" FontSize="12" Foreground="{StaticResource TextSecondary}"/>
      </Border>
      <TextBlock Text="MS002" FontSize="11" Foreground="{StaticResource Muted}" Margin="12,0" VerticalAlignment="Center"/>
     </StackPanel>

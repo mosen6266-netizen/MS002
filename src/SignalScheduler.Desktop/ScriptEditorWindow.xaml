@@ -3,6 +3,40 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  Style="{StaticResource Page}">
  <UserControl.Resources>
+  <Style x:Key="EditorMenu" TargetType="ContextMenu">
+   <Setter Property="Background" Value="{StaticResource SurfaceAlt}"/>
+   <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
+   <Setter Property="FontSize" Value="13"/>
+   <Setter Property="FontFamily" Value="{StaticResource UIFont}"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="ContextMenu">
+      <Border Background="{TemplateBinding Background}" Padding="4" CornerRadius="8"
+       BorderBrush="{StaticResource BorderColor}" BorderThickness="1">
+       <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle"/>
+      </Border>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+   <Style.Resources>
+    <Style TargetType="MenuItem">
+     <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
+     <Setter Property="Template">
+      <Setter.Value>
+       <ControlTemplate TargetType="MenuItem">
+        <Border x:Name="ItemFace" Background="Transparent" Padding="16,7" CornerRadius="5">
+         <ContentPresenter ContentSource="Header" RecognizesAccessKey="True"/>
+        </Border>
+        <ControlTemplate.Triggers>
+         <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="ItemFace" Property="Background" Value="{StaticResource Selection}"/></Trigger>
+         <Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="{StaticResource Muted}"/></Trigger>
+        </ControlTemplate.Triggers>
+       </ControlTemplate>
+      </Setter.Value>
+     </Setter>
+    </Style>
+   </Style.Resources>
+  </Style>
   <Style x:Key="ActionButton" TargetType="Button" BasedOn="{StaticResource ReadableButtonBase}">
    <Setter Property="MinHeight" Value="31"/>
    <Setter Property="FontSize" Value="12"/>
@@ -11,6 +45,7 @@
   <Style x:Key="SmallRowButton" TargetType="Button" BasedOn="{StaticResource ActionButton}">
    <Setter Property="MinWidth" Value="30"/>
    <Setter Property="MinHeight" Value="28"/>
+   <Setter Property="VerticalAlignment" Value="Center"/>
    <Setter Property="Padding" Value="1,1"/>
    <Setter Property="Margin" Value="2,0,1,0"/>
   </Style>
@@ -30,14 +65,15 @@
   </Style>
   <Style x:Key="ScriptListItem" TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
    <Setter Property="Padding" Value="8,7"/>
+   <Setter Property="FontSize" Value="13"/>
    <Setter Property="Cursor" Value="Hand"/>
   </Style>
  </UserControl.Resources>
  <Grid Margin="20,0,20,12">
   <Grid.ColumnDefinitions>
-   <ColumnDefinition Width="222" MinWidth="184" MaxWidth="380"/>
+   <ColumnDefinition Width="218" MinWidth="184" MaxWidth="380"/>
    <ColumnDefinition Width="14"/>
-   <ColumnDefinition Width="*" MinWidth="470"/>
+   <ColumnDefinition Width="*" MinWidth="480"/>
   </Grid.ColumnDefinitions>
   <Border Style="{StaticResource Panel}" Padding="12">
    <Grid>
@@ -56,7 +92,7 @@
        <TextBlock Style="{StaticResource SearchHint}" DataContext="{Binding ElementName=ScriptSearchBox}" Text="搜索剧本"/>
       </Grid>
      <TextBlock x:Name="ScriptSearchSummary" Text="输入名称可搜索剧本" TextWrapping="Wrap"
-      Style="{StaticResource Caption}" FontSize="11" Margin="0,6,0,9"/>
+      Style="{StaticResource Caption}" FontSize="12" Margin="0,6,0,9"/>
      <Button Content="＋ 新建剧本" Click="NewScript_Click" Style="{StaticResource ActionButton}" Margin="0,0,0,7"/>
     </StackPanel>
     <ListBox x:Name="ScriptsList" Grid.Row="1" PreviewMouseRightButtonDown="ScriptsList_PreviewMouseRightButtonDown"
@@ -69,7 +105,7 @@
      HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
      ItemContainerStyle="{StaticResource ScriptListItem}">
      <ListBox.ContextMenu>
-      <ContextMenu><MenuItem Header="重命名剧本" Click="RenameScript_Click"/></ContextMenu>
+      <ContextMenu Style="{StaticResource EditorMenu}"><MenuItem Header="重命名剧本" Click="RenameScript_Click"/></ContextMenu>
      </ListBox.ContextMenu>
      <ListBox.ItemTemplate>
       <DataTemplate>
@@ -86,7 +122,7 @@
     </ListBox>
     <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
      <StackPanel>
-      <TextBlock Text="拖动剧本名称可排序，顺序自动保存" TextWrapping="Wrap" Style="{StaticResource Caption}" FontSize="11" Margin="0,6,0,9"/>
+      <TextBlock Text="拖动剧本名称可排序，顺序自动保存" TextWrapping="Wrap" Style="{StaticResource Caption}" FontSize="12" Margin="0,6,0,9"/>
      <Button x:Name="ExportSelectedZipButton" Content="导出选中剧本 ZIP" Tag="single" Click="ExportBundle_Click"
       Style="{StaticResource ActionButton}" Margin="0,0,0,5"/>
      <Button x:Name="ExportAllZipButton" Content="导出全部剧本 ZIP" Tag="all" Click="ExportBundle_Click"
@@ -95,6 +131,38 @@
       Style="{StaticResource ActionButton}" Margin="0,0,0,5"/>
     <Expander Margin="0,4,0,0" IsExpanded="False"
      Foreground="{StaticResource TextPrimary}" Background="Transparent">
+     <Expander.Template>
+      <ControlTemplate TargetType="Expander">
+       <StackPanel>
+        <ToggleButton Cursor="Hand" FocusVisualStyle="{x:Null}"
+         IsChecked="{Binding IsExpanded,Mode=TwoWay,RelativeSource={RelativeSource TemplatedParent}}"
+         Content="{TemplateBinding Header}" AutomationProperties.Name="历史版本、图片与 JSON">
+         <ToggleButton.Template>
+          <ControlTemplate TargetType="ToggleButton">
+           <Border x:Name="ToggleFrame" Background="Transparent" Padding="3,7" BorderThickness="1" CornerRadius="6">
+            <DockPanel>
+             <Path x:Name="Chevron" Data="M0 0 L4 4 L8 0" Stroke="{StaticResource TextSecondary}" StrokeThickness="1.5"
+              VerticalAlignment="Center" Margin="3,0,8,0"/>
+             <ContentPresenter/>
+            </DockPanel>
+           </Border>
+           <ControlTemplate.Triggers>
+            <Trigger Property="IsChecked" Value="True">
+             <Setter TargetName="Chevron" Property="Data" Value="M0 4 L4 0 L8 4"/>
+            </Trigger>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ToggleFrame" Property="Background" Value="{StaticResource Hover}"/></Trigger>
+            <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="ToggleFrame" Property="BorderBrush" Value="{StaticResource Focus}"/></Trigger>
+           </ControlTemplate.Triggers>
+          </ControlTemplate>
+         </ToggleButton.Template>
+        </ToggleButton>
+        <ContentPresenter x:Name="Details" Visibility="Collapsed"/>
+       </StackPanel>
+       <ControlTemplate.Triggers>
+        <Trigger Property="IsExpanded" Value="True"><Setter TargetName="Details" Property="Visibility" Value="Visible"/></Trigger>
+       </ControlTemplate.Triggers>
+      </ControlTemplate>
+     </Expander.Template>
      <Expander.Header>
       <TextBlock Text="历史版本、图片与 JSON"
        FontSize="12" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/>
@@ -196,9 +264,9 @@
        <DataGridTemplateColumn.CellTemplate><DataTemplate>
         <Button Content="{Binding AttachmentLabel}" Click="AttachmentQuickPreview_Click"
          Tag="{Binding}" Style="{StaticResource ImageRowButton}"
-         Margin="3,0" Padding="5,2" ToolTip="{Binding AttachmentHint}">
+         Margin="4,0" Padding="5,2" ToolTip="{Binding AttachmentHint}">
          <Button.ContextMenu>
-          <ContextMenu DataContext="{Binding PlacementTarget.DataContext,RelativeSource={RelativeSource Self}}">
+          <ContextMenu Style="{StaticResource EditorMenu}" DataContext="{Binding PlacementTarget.DataContext,RelativeSource={RelativeSource Self}}">
            <MenuItem Header="预览图片" Click="AttachmentPreview_Click"
             IsEnabled="{Binding HasAttachment}" CommandParameter="{Binding}"/>
            <MenuItem Header="添加 / 替换图片" Click="AttachmentReplace_Click" CommandParameter="{Binding}"/>

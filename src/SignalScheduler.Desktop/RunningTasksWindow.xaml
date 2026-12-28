@@ -71,11 +71,11 @@
    <DataGrid.Columns>
     <DataGridTextColumn Header="剧本" Binding="{Binding ScriptName}" Width="1.5*" MinWidth="95" ElementStyle="{StaticResource TruncatedGridText}"/>
     <DataGridTextColumn Header="群组" Binding="{Binding GroupName}" Width="1.5*" MinWidth="95" ElementStyle="{StaticResource TruncatedGridText}"/>
-    <DataGridTemplateColumn Header="运行状态" Width="122" MinWidth="116">
+    <DataGridTemplateColumn Header="运行状态" Width="142" MinWidth="140">
      <DataGridTemplateColumn.CellTemplate>
       <DataTemplate>
        <Border x:Name="StatePill" Background="{StaticResource DangerFill}" CornerRadius="7"
-        Padding="9,4" Margin="4,0" HorizontalAlignment="Left" VerticalAlignment="Center">
+        Padding="9,4" Margin="6,0" HorizontalAlignment="Left" VerticalAlignment="Center">
         <DockPanel>
          <Ellipse x:Name="StateIcon" Width="7" Height="7" Fill="{StaticResource Danger}" Margin="0,0,7,0" VerticalAlignment="Center"/>
          <TextBlock x:Name="StateName" Text="{Binding StateDisplay}" FontSize="12" FontWeight="SemiBold"
@@ -102,8 +102,26 @@
       </DataTemplate>
      </DataGridTemplateColumn.CellTemplate>
     </DataGridTemplateColumn>
-    <DataGridTextColumn Header="发送进度" Binding="{Binding Progress}" Width="0.7*" MinWidth="79" ElementStyle="{StaticResource TruncatedGridText}"/>
-    <DataGridTextColumn Header="当前阶段" Binding="{Binding Phase}" Width="1.2*" MinWidth="98" ElementStyle="{StaticResource TruncatedGridText}"/>
+    <DataGridTextColumn Header="发送进度" Binding="{Binding Progress}" Width="0.8*" MinWidth="82" ElementStyle="{StaticResource TruncatedGridText}">
+     <DataGridTextColumn.CellStyle>
+      <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+       <Setter Property="Template">
+        <Setter.Value>
+         <ControlTemplate TargetType="DataGridCell">
+          <Border Background="{TemplateBinding Background}" BorderThickness="{TemplateBinding BorderThickness}" BorderBrush="{TemplateBinding BorderBrush}">
+           <StackPanel VerticalAlignment="Center">
+            <ContentPresenter/>
+            <ProgressBar Style="{StaticResource Meter}" Maximum="{Binding TotalSteps,Mode=OneWay}"
+             Value="{Binding Cursor,Mode=OneWay}" Margin="9,4,12,0" AutomationProperties.Name="发送进度"/>
+           </StackPanel>
+          </Border>
+         </ControlTemplate>
+        </Setter.Value>
+       </Setter>
+      </Style>
+     </DataGridTextColumn.CellStyle>
+    </DataGridTextColumn>
+    <DataGridTextColumn Header="当前阶段" Binding="{Binding Phase}" Width="1.2*" MinWidth="110" ElementStyle="{StaticResource TruncatedGridText}"/>
     <DataGridTextColumn Header="下句等待" Binding="{Binding NextCountdown}" Width="*" MinWidth="89" ElementStyle="{StaticResource TruncatedGridText}"/>
     <DataGridTextColumn Header="剩余时间" Binding="{Binding RemainingEstimate}" Width="1.2*" MinWidth="102" ElementStyle="{StaticResource TruncatedGridText}"/>
    </DataGrid.Columns>
@@ -126,7 +144,7 @@
      <TextBlock Text="选中任务详情" Style="{StaticResource Section}"/>
     </DockPanel>
     <ScrollViewer MaxHeight="82" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" Margin="0,7,0,0">
-     <TextBlock x:Name="SelectedTaskText" Text="选择上表中的群组任务查看详情。" TextWrapping="Wrap" LineHeight="20"
+     <TextBlock x:Name="SelectedTaskText" Text="选择上表中的群组任务查看详情。" TextWrapping="Wrap" LineHeight="20" FontSize="13"
       Foreground="{StaticResource TextSecondary}"/>
     </ScrollViewer>
     <TextBlock Text="剩余时间为下限估算，未计入排队、网络、发送和回执耗时。结果不明时，请到异常恢复中核对。"

@@ -74,7 +74,7 @@
       <Border Style="{StaticResource IndexBadge}" HorizontalAlignment="Left"><TextBlock Text="01"/></Border>
       <TextBlock Text="选择群组" Style="{StaticResource Section}" Margin="40,0,0,0" Grid.ColumnSpan="2"
        ToolTip="每个任务可选择 1 至 20 个群组"/>
-      <TextBlock Grid.Column="1" Text="最多 20 个群组" Style="{StaticResource Caption}" HorizontalAlignment="Right"/>
+      <TextBlock Grid.Column="1" Text="上限 20 个群组" Style="{StaticResource Caption}" HorizontalAlignment="Right"/>
       <Grid Grid.Row="1" Margin="0,10,9,0">
        <TextBox x:Name="GroupSearchBox" Style="{StaticResource SearchField}" AutomationProperties.Name="搜索群组"
         TextChanged="GroupSearchBox_TextChanged" ToolTip="按群名筛选，翻页和搜索均保留已选群组"/>
@@ -151,6 +151,8 @@
      <StackPanel>
       <DockPanel Margin="0,0,0,10">
        <Border DockPanel.Dock="Left" Style="{StaticResource IndexBadge}"><TextBlock Text="02"/></Border>
+       <TextBlock DockPanel.Dock="Right" Style="{StaticResource Caption}" Margin="8,0,0,0"
+        Text="{Binding SelectedItem.Revision,ElementName=ScriptBox,StringFormat='第 {0} 版'}"/>
        <TextBlock Text="选择剧本" Style="{StaticResource Section}"/>
       </DockPanel>
       <Grid>
@@ -191,18 +193,22 @@
        <TextBlock Text="核对发送范围" Style="{StaticResource Section}"/>
       </DockPanel>
       <!-- Display the same selection ledger as the count, including other pages. -->
-      <Border Grid.Row="1" Background="{StaticResource Field}" CornerRadius="8" Margin="0,10,0,10" Padding="6">
+      <Grid Grid.Row="1" Margin="0,10,0,10">
+       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+       <ProgressBar Style="{StaticResource Meter}" Maximum="20" Foreground="{StaticResource Positive}"
+        Value="{Binding Items.Count,ElementName=SelectedGroupTags,Mode=OneWay}" AutomationProperties.Name="已选群组数"/>
+       <Border Grid.Row="1" Background="{StaticResource Field}" CornerRadius="8" Margin="0,10,0,0" Padding="6">
        <Grid>
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
          <ItemsControl x:Name="SelectedGroupTags">
           <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate>
            <DataTemplate>
-            <Border CornerRadius="6" Background="{StaticResource Hover}" Margin="3" Padding="9,6" MaxWidth="240" ToolTip="{Binding Name}">
+            <Border CornerRadius="6" Background="{StaticResource Hover}" Margin="4" Padding="11,8" MaxWidth="260" ToolTip="{Binding Name}">
              <DockPanel>
               <Path Data="M1 5 L4 8 L10 1" Stroke="{StaticResource Positive}" StrokeThickness="1.6"
                StrokeLineJoin="Round" VerticalAlignment="Center" Margin="0,0,7,0"/>
-              <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontSize="12"/>
+              <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontSize="13"/>
              </DockPanel>
             </Border>
            </DataTemplate>
@@ -220,13 +226,14 @@
          </TextBlock.Style>
         </TextBlock>
        </Grid>
-      </Border>
+       </Border>
+      </Grid>
       <StackPanel Grid.Row="2">
        <DockPanel>
         <Button DockPanel.Dock="Right" Content="检查已读状态" Style="{StaticResource Quiet}" FontSize="12" Padding="5,2" Click="CheckReadHealth_Click"/>
         <CheckBox x:Name="ReadReceiptToggle" IsChecked="True" Checked="ReadOptionsChanged" Unchecked="ReadOptionsChanged"
          HorizontalAlignment="Left" ToolTip="仅在轮到某账号发送时，由该账号尝试已读当前群的待处理消息。其他账号保持未读。">
-         <TextBlock Text="发言前仅当前账号已读群消息" TextWrapping="Wrap"/>
+         <TextBlock Text="发言前仅当前账号已读群消息" TextWrapping="Wrap" FontSize="13"/>
         </CheckBox>
        </DockPanel>
        <CheckBox x:Name="LinkedReadSyncToggle" Visibility="Collapsed" IsChecked="False" IsEnabled="False"/>

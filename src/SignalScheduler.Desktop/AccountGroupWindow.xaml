@@ -20,8 +20,8 @@
       ElementStyle="{StaticResource TruncatedGridText}"/>
        <DataGridTextColumn Header="备注" Binding="{Binding Label}" Width="2*" MinWidth="95"
       ElementStyle="{StaticResource TruncatedGridText}"/>
-       <DataGridCheckBoxColumn Header="已启用" Binding="{Binding Enabled}" Width="74"/>
-       <DataGridCheckBoxColumn Header="在线" Binding="{Binding Online}" Width="62"/>
+       <DataGridCheckBoxColumn Header="状态" Binding="{Binding Enabled}" Width="68" ElementStyle="{StaticResource EnabledFlag}"/>
+       <DataGridCheckBoxColumn Header="连接" Binding="{Binding Online}" Width="66" ElementStyle="{StaticResource OnlineFlag}"/>
       </DataGrid.Columns>
      </DataGrid>
      <Border Grid.Column="2" Style="{StaticResource Panel}" Padding="15">

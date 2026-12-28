@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using SignalScheduler.Shared;
 
 namespace SignalScheduler.Desktop;
@@ -19,6 +20,8 @@ internal static class UiLayoutPreview
         if(export)Directory.CreateDirectory(folder);
         var shell=new MainWindow();
         var root=(FrameworkElement)shell.Content;
+        // ClearType subpixels cannot be captured on an off-screen bitmap.
+        TextOptions.SetTextRenderingMode(root,TextRenderingMode.Grayscale);
         shell.EngineBadge.Text="● 后台引擎已连接";
         shell.SignalStatusText.Text="Signal 正常";
         shell.EngineBadge.Foreground=shell.SignalStatusText.Foreground=(Brush)shell.FindResource("Positive");
@@ -77,15 +80,25 @@ internal static class UiLayoutPreview
         Render("tasks",monitor,monitor.StopTaskButton,monitor.MonitorGrid);
 
         var accounts=new AccountGroupWindow();
-        accounts.AccountGrid.ItemsSource=Enumerable.Range(1,6).Select(i=>
-            new ManagedAccount("示例账号 "+i,"活动组 "+i,true,true,1)).ToArray();
+        accounts.AccountGrid.ItemsSource=Enumerable.Range(1,7).Select(i=>
+            new ManagedAccount("示例账号 "+i,"活动组 "+i,i!=7,i!=7,1)).ToArray();
         accounts.AccountGrid.SelectedIndex=0;
-        accounts.StatusText.Text="已读取 6 个示例账号。";
+        accounts.StatusText.Text="已读取 7 个示例账号。";
         Render("accounts",accounts,accounts.SaveAccountButton,accounts.AccountGrid);
 
         var history=new HistoryWindow();
+        history.HistoryGrid.ItemsSource=new[]{"Completed","Stopped","Completed","Failed"}.Select((state,i)=>
+            new BatchJobRow(new LiveBatchItem("sample-"+i,examples[i].Name,
+                "g-"+i,groupNames[i],state,state=="Completed"?6+i:2,6+i,0,"示例记录"))).ToArray();
+        history.MessagesGrid.ItemsSource=new[]{"本周六的读书会将在城市图书馆举行。","上午十点在一楼大厅集合，请带上借阅证。"}
+            .Select((line,i)=>new LiveBatchHistoryMessage(i+1,"活动组 1",line,"已确认","示例记录",$"10:0{i}:00")).ToArray();
+        history.StatusText.Text="示例历史记录";
         Render("history",history,history.HistoryNextButton,history.HistoryGrid);
         var recovery=new RecoveryCenterWindow();
+        recovery.JobsGrid.ItemsSource=new[]{new RecoveryJobItem("demo","周末活动通知","RecoveryRequired",2,false,true,"等待人工核对发送结果")};
+        recovery.DispatchGrid.ItemsSource=new[]{new RecoveryDispatchItem("demo","demo",2,"g-1","test","RecoveryRequired",null,
+            "示例记录",0,"活动筹备组","活动组 1")};
+        recovery.StatusText.Text="示例记录 · 请在 Signal 核实实际发送情况。";
         Render("recovery",recovery,recovery.EvidenceBox,recovery.DispatchGrid);
         var license=new LicenseWindow();
         Render("license",license,license.KeyBox);
@@ -103,6 +116,12 @@ internal static class UiLayoutPreview
                 root.Measure(size);
                 root.Arrange(new Rect(size));
                 root.UpdateLayout();
+                // Star-sized columns and the ScrollViewer viewport settle on
+                // a later dispatcher operation after resizing a DataGrid.
+                root.Dispatcher.Invoke(()=>{},DispatcherPriority.ContextIdle);
+                root.UpdateLayout();
+                if(table is not null)
+                    report.AppendLine($"Rendered widths at {w}: {table.ActualWidth:F0} / {table.Columns.Sum(c=>c.ActualWidth):F0}");
                 var rect=action.TransformToAncestor(root).TransformBounds(new Rect(action.RenderSize));
                 report.AppendLine($"UI {key} {w}x{h} / action {rect} / grid {table?.ActualHeight:F0}");
                 if(rect.Width<12 || rect.Height<12 || rect.Right>w+1 || rect.Bottom>h+1 ||
