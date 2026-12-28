@@ -56,6 +56,10 @@ public sealed record DashboardGroup(long LegacyId,string Account,string GroupId,
 public sealed record DashboardScript(long LegacyId,string Name,long StepCount);
 public sealed record DashboardJob(long LegacyId,string Name,string GroupId,string State,long Cursor,bool RecoveryRequired);
 
+public sealed record DashboardPulse(
+    string SignalState,string SignalDetail,string SignalCliVersion,int LiveSignalAccounts,
+    bool LegacyDetected,bool MetadataMigrated,int Groups,int Scripts,IReadOnlyList<string> Pending);
+
 public sealed record DashboardSnapshot(
     string Version,
     string EngineState,
@@ -281,6 +285,7 @@ public static class ControlCommands
     public const string Status="status";
     public const string Ping="ping";
     public const string Dashboard="dashboard";
+    public const string DashboardPulse="dashboard-pulse";
     public const string SignalStatus="signal-status";
     public const string StartLink="start-link";
     public const string LinkStatus="link-status";

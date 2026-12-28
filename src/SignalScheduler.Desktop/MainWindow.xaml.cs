@@ -332,10 +332,10 @@ public partial class MainWindow : Window
         try
         {
             ShowNextCritical();
-            var raw=await SendAsync(ControlCommands.Dashboard,6000);
+            var raw=await SendAsync(ControlCommands.DashboardPulse,6000);
             if(string.IsNullOrWhiteSpace(raw))
                 throw new IOException("后台没有响应。");
-            var snapshot=Unwrap<DashboardSnapshot>(raw);
+            var snapshot=Unwrap<DashboardPulse>(raw);
             EngineBadge.Text="● 后台引擎已连接";
             EngineBadge.Foreground=(Brush)FindResource("Positive");
             _ipcHealth.DashboardSucceeded(DateTimeOffset.UtcNow);
@@ -349,7 +349,7 @@ public partial class MainWindow : Window
             RuntimeVersionText.Text="signal-cli "+snapshot.SignalCliVersion;
             MigrationBadge.Text=snapshot.MetadataMigrated
                 ?"✓ V7 本地数据已读取"
-                :snapshot.LegacyDetected?"检测到旧版资料":"独立 V8 本地数据";
+                :snapshot.LegacyDetected?"检测到旧版资料":"本地数据已读取";
             BottomStatusText.Text=healthy
                 ?"后台服务正常 · 每个群组任务独立保存"
                 :"Signal 服务："+snapshot.SignalDetail;
@@ -364,14 +364,10 @@ public partial class MainWindow : Window
                 ShowCriticalAlert("Signal 服务异常："+snapshot.SignalDetail+
                     "\n已运行的任务不会因为连接恢复而自动继续。");
 
-            var unresolved=snapshot.JobItems
-                .Where(x=>x.RecoveryRequired ||
-                    x.State=="RecoveryRequired")
-                .Select(x=>$"{x.LegacyId}:{x.Name}")
-                .ToHashSet(StringComparer.Ordinal);
+            var unresolved=snapshot.Pending.ToHashSet(StringComparer.Ordinal);
             if(unresolved.Except(_unresolvedJobs).Any())
                 ShowCriticalAlert("检测到发送结果待确认的任务。\n"+
-                    "请在「运行任务」中点「手动继续」，对照 Signal 核对发送位置。");
+                    "请打开「异常恢复」，对照 Signal 核对实际发送结果。");
             _unresolvedJobs.Clear();
             _unresolvedJobs.UnionWith(unresolved);
 
@@ -476,7 +472,7 @@ public partial class MainWindow : Window
                     ShowCriticalAlert(
                         $"群组任务需要处理\n剧本：{job.ScriptName}\n"+
                         $"群组：{job.GroupName}\n进度：{job.Cursor}/{job.TotalSteps}\n"+
-                        $"状态：{job.State}\n{job.Detail}");
+                        $"状态：{StatusLabels.Task(job.State)}\n{job.Detail}");
             }
             _batchAlerts.IntersectWith(current);
         }
@@ -496,8 +492,7 @@ public partial class MainWindow : Window
         if(!reply.GetProperty("Ok").GetBoolean())
             throw new IOException(reply.TryGetProperty("Error",out var err)
                 ?err.GetString():"读取后台数据失败。");
-        return JsonSerializer.Deserialize<T>(
-            reply.GetProperty("Data").GetRawText())
+        return reply.GetProperty("Data").Deserialize<T>()
             ??throw new IOException("后台数据不完整。");
     }
 
@@ -773,13 +768,13 @@ public partial class MainWindow : Window
         await using var pipe=new NamedPipeClientStream(
             ".","SignalScheduler.V8.Control",
             PipeDirection.InOut,PipeOptions.Asynchronous);
-        await pipe.ConnectAsync(timeoutMs,cts.Token);
+        await pipe.ConnectAsync(timeoutMs,cts.Token).ConfigureAwait(false);
         using var reader=new StreamReader(pipe,leaveOpen:true);
         using var writer=new StreamWriter(pipe,leaveOpen:true)
         {AutoFlush=true};
-        await writer.WriteLineAsync(JsonSerializer.Serialize(
-            new ControlRequest(command,payload is null?null:
-                JsonSerializer.SerializeToElement(payload))));
-        return await reader.ReadLineAsync(cts.Token);
+        var line=JsonSerializer.Serialize(new ControlRequest(command,payload is null?null:
+            JsonSerializer.SerializeToElement(payload)));
+        await writer.WriteLineAsync(line.AsMemory(),cts.Token).ConfigureAwait(false);
+        return await reader.ReadLineAsync(cts.Token).ConfigureAwait(false);
     }
 }

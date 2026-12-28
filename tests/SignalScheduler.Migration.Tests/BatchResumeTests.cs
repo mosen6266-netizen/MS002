@@ -282,4 +282,34 @@ public sealed partial class LiveBatchTests
         Assert.Empty(await s.FindDueLiveBatchAsync(long.MaxValue,12,Ct));
         Assert.Equal("0",await ScalarAsync(db,"SELECT cursor FROM v8_jobs"));
     }
+
+    [Fact]
+    public async Task PauseDuringAnInflightAcknowledgmentIsStillManual()
+    {
+        var (s,_,j)=await ResumeFixture();
+        var d=await BeginSend(s);
+        await s.ControlLiveBatchAsync(new(j,"pause"),Ct);
+        await s.CommitConfirmedAsync(d,new(SignalDeliveryOutcome.Confirmed,"test","ok"),Ct);
+        await s.ConfirmLiveBatchStepAsync(d,DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),Ct);
+        var preview=s.PreviewResume(new(j),Ct);
+        Assert.True(preview.Direct);
+        Assert.Equal(1,preview.Focus);
+    }
+
+    [Fact]
+    public async Task ShellSummaryMatchesTheFullDashboardWithoutDuplicatingAlerts()
+    {
+        var (s,db,_)=await ResumeFixture();
+        await s.MarkRecoveryAsync(await BeginSend(s),"timeout",Ct);
+        await Mutate(db,"INSERT INTO v8_jobs VALUES('nonbatch','RecoveryRequired',0,1)");
+        var signal=new SignalGuardianSnapshot("healthy","ok","test",true,0,DateTimeOffset.UtcNow,new[]{"+49123"});
+        var full=await s.GetDashboardAsync(signal,Ct);
+        var pulse=s.GetDashboardPulse(signal,Ct);
+        Assert.Equal(full.LiveSignalAccounts,pulse.LiveSignalAccounts);
+        Assert.Equal(full.Scripts,pulse.Scripts);
+        Assert.Equal(full.Groups,pulse.Groups);
+        Assert.Equal(full.MetadataMigrated,pulse.MetadataMigrated);
+        Assert.Equal("nonbatch",Assert.Single(pulse.Pending));
+        Assert.Equal("timeout",Assert.Single(await s.MonitorBatchesAsync(true,Ct)).Detail);
+    }
 }

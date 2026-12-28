@@ -160,7 +160,7 @@ public partial class LiveBatchWindow : UserControl
         if(!result.TryGetProperty("Ok",out var success) || !success.GetBoolean())
             throw new IOException(result.TryGetProperty("Error",out var error)
                 ?error.GetString():"后台拒绝了请求。");
-        return JsonSerializer.Deserialize<T>(result.GetProperty("Data").GetRawText())
+        return result.GetProperty("Data").Deserialize<T>()
             ??throw new IOException("后台返回的任务数据不完整。");
     }
 

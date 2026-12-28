@@ -45,8 +45,7 @@ public partial class RecoveryCenterWindow : UserControl
             var root=doc.RootElement;
             if(!root.GetProperty("Ok").GetBoolean())
                 throw new IOException(root.TryGetProperty("Error",out var errorValue)?errorValue.GetString():"读取失败");
-            var overview=JsonSerializer.Deserialize<RecoveryOverview>(
-                root.GetProperty("Data").GetRawText())
+            var overview=root.GetProperty("Data").Deserialize<RecoveryOverview>()
                 ??throw new IOException("任务记录格式错误。");
 
             _overview=overview;
@@ -182,8 +181,7 @@ public partial class RecoveryCenterWindow : UserControl
             var root=doc.RootElement;
             if(!root.GetProperty("Ok").GetBoolean())
                 throw new IOException(root.TryGetProperty("Error",out var errorValue)?errorValue.GetString():"暂停失败");
-            var result=JsonSerializer.Deserialize<PauseJobResult>(
-                root.GetProperty("Data").GetRawText())
+            var result=root.GetProperty("Data").Deserialize<PauseJobResult>()
                 ??throw new IOException("任务状态格式错误。");
             await RefreshAsync();
             if(_snapshotFresh)
@@ -261,8 +259,7 @@ public partial class RecoveryCenterWindow : UserControl
             if(!root.GetProperty("Ok").GetBoolean())
                 throw new IOException(root.TryGetProperty("Error",out var err)
                     ?err.GetString():"后台拒绝这次裁定。");
-            var result=JsonSerializer.Deserialize<ManualDispatchReviewResult>(
-                root.GetProperty("Data").GetRawText())
+            var result=root.GetProperty("Data").Deserialize<ManualDispatchReviewResult>()
                 ??throw new IOException("后台未返回有效的审计结果。");
             EvidenceBox.Clear();
             await RefreshAsync();

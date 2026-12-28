@@ -97,6 +97,14 @@
      <TextBlock Text="{Binding}" TextWrapping="Wrap"/>
     </DataTemplate></Setter.Value>
    </Setter>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="ToolTip">
+      <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+       BorderThickness="1" CornerRadius="8" Padding="{TemplateBinding Padding}"><ContentPresenter/></Border>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
   </Style>
 
   <!-- Hover, keyboard focus and press never change the measured size. -->
@@ -653,22 +661,6 @@
        <Border x:Name="PART_Track" Background="{TemplateBinding Background}" CornerRadius="2"/>
        <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" HorizontalAlignment="Left" CornerRadius="2"/>
       </Grid>
-     </ControlTemplate>
-    </Setter.Value>
-   </Setter>
-  </Style>
-  <Style TargetType="ToolTip">
-   <Setter Property="Background" Value="{StaticResource SurfaceAlt}"/>
-   <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
-   <Setter Property="BorderBrush" Value="{StaticResource BorderColor}"/>
-   <Setter Property="FontFamily" Value="{StaticResource UIFont}"/>
-   <Setter Property="MaxWidth" Value="500"/>
-   <Setter Property="Padding" Value="12,8"/>
-   <Setter Property="Template">
-    <Setter.Value>
-     <ControlTemplate TargetType="ToolTip">
-      <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-       BorderThickness="1" CornerRadius="8" Padding="{TemplateBinding Padding}"><ContentPresenter/></Border>
      </ControlTemplate>
     </Setter.Value>
    </Setter>

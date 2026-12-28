@@ -83,7 +83,8 @@ public sealed partial class StateStore
         entries.TryGetValue(focus,out var current);
         var confirmed=current?.State is "Confirmed" or "ManuallyConfirmed" or "Committed";
         if(cursor==total&&!confirmed)throw new InvalidOperationException("最后一条回执缺失，无法判断任务是否完成。");
-        if(current is not null && !string.IsNullOrWhiteSpace(current.Detail) && !confirmed)
+        if(current is not null && !string.IsNullOrWhiteSpace(current.Detail) && !confirmed &&
+           latest is not ("batch_safety_pause" or "batch_checkpoint_incomplete" or "startup_paused" or "daemon_restart_paused"))
             detail=current.Detail;
         var checkpoint=cursor==0;
         if(cursor>0&&entries.TryGetValue(cursor-1,out var prior))
@@ -109,13 +110,16 @@ public sealed partial class StateStore
             var around=request.Around??focus;
             if(around<0 || around>=total)throw new ArgumentException("所选消息超出剧本范围。");
             var first=Math.Clamp(around-3,0,Math.Max(0,total-7));
-            using var label=ResumeCommand(tx,"SELECT label FROM v8_account_settings WHERE account=$a",("$a",""));
+            using var label=ResumeCommand(tx,"""
+                SELECT COALESCE((SELECT label FROM v8_account_settings WHERE account=$a),
+                                (SELECT label FROM v8_signal_accounts WHERE account=$a),'')
+                """,("$a",""));
             for(int i=first;i<Math.Min(first+7,total);i++)
             {
                 var step=steps[i];
                 label.Parameters["$a"].Value=step.Account;
                 var alias=label.ExecuteScalar() as string;
-                var identity=string.IsNullOrWhiteSpace(alias)?step.Account:alias+" · "+step.Account;
+                var identity=string.IsNullOrWhiteSpace(alias)||alias==step.Account?step.Account:alias+" · "+step.Account;
                 lines.Add(new(i,identity,step.Message,!string.IsNullOrWhiteSpace(step.Attachment),
                     StatusLabels.Delivery(entries.GetValueOrDefault(i)?.State)));
             }

@@ -39,7 +39,7 @@ public partial class LivePilotWindow : Window
         if(!root.GetProperty("Ok").GetBoolean())
             throw new IOException(root.TryGetProperty("Error",out var error)
                 ?error.GetString():"后台拒绝操作。");
-        return JsonSerializer.Deserialize<T>(root.GetProperty("Data").GetRawText())
+        return root.GetProperty("Data").Deserialize<T>()
             ??throw new IOException("后台任务数据不完整。");
     }
 

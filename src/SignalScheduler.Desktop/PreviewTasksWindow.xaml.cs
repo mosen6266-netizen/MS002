@@ -43,7 +43,7 @@ public partial class PreviewTasksWindow : Window
         if(!root.GetProperty("Ok").GetBoolean())
             throw new IOException(root.TryGetProperty("Error",out var err)
                 ?err.GetString():"后台处理失败");
-        return JsonSerializer.Deserialize<T>(root.GetProperty("Data").GetRawText())
+        return root.GetProperty("Data").Deserialize<T>()
             ??throw new IOException("后台返回的任务数据格式不正确。");
     }
 

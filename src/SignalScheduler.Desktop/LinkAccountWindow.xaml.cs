@@ -12,6 +12,9 @@ public partial class LinkAccountWindow : Window
 {
     readonly DispatcherTimer _timer=new(){Interval=TimeSpan.FromSeconds(1)};
     bool _starting;
+    bool _closed;
+    bool _polling;
+    int _generation;
     bool _saving;
     bool _linkComplete;
     string _linkedAccount="";
@@ -37,11 +40,15 @@ public partial class LinkAccountWindow : Window
                     _beforeAccounts.Add(item.Account);
             }
             catch { /* Catalog may not be ready until after link. */ }
+            if(_closed)return;
             await StartLinkAsync();
+            if(_closed)return;
             _timer.Tick+=async(_,_)=>await PollAsync();
             _timer.Start();
         };
         Closed+=async(_,_)=>{
+            _closed=true;
+            ++_generation;
             _timer.Stop();
             try { await MainWindow.SendAsync(ControlCommands.CancelLink,700); } catch { }
         };
@@ -53,7 +60,8 @@ public partial class LinkAccountWindow : Window
 
     async Task StartLinkAsync()
     {
-        if(_starting) return;
+        if(_starting || _saving || _closed)return;
+        ++_generation;
         _starting=true;
         _linkComplete=false;
         _linkedAccount="";
@@ -65,7 +73,9 @@ public partial class LinkAccountWindow : Window
             QrImage.Source=null;
             try { await MainWindow.SendAsync(ControlCommands.CancelLink,700); } catch { }
 
+            if(_closed)return;
             var raw=await MainWindow.SendAsync(ControlCommands.StartLink,5000);
+            if(_closed)return;
             var snap=Parse(raw);
             if(snap is null) throw new IOException("后台没有返回链接状态");
             Render(snap);
@@ -75,14 +85,18 @@ public partial class LinkAccountWindow : Window
             StatusText.Text="无法创建二维码";
             DetailText.Text=ex.Message;
         }
-        finally{_starting=false;}
+        finally{_starting=false;if(!_closed)_timer.Start();}
     }
 
     async Task PollAsync()
     {
+        if(_closed||_starting||_polling)return;
+        var generation=_generation;
+        _polling=true;
         try
         {
             var raw=await MainWindow.SendAsync(ControlCommands.LinkStatus,1600);
+            if(_closed||generation!=_generation)return;
             var snap=Parse(raw);
             if(snap is null) return;
             Render(snap);
@@ -109,6 +123,7 @@ public partial class LinkAccountWindow : Window
             }
         }
         catch { }
+        finally{_polling=false;}
     }
 
     static AccountGroupOverview UnwrapCatalog(string? raw)
@@ -119,8 +134,7 @@ public partial class LinkAccountWindow : Window
         var root=doc.RootElement;
         if(!root.GetProperty("Ok").GetBoolean())
             throw new IOException("后台尚未同步新账号。");
-        return JsonSerializer.Deserialize<AccountGroupOverview>(
-            root.GetProperty("Data").GetRawText())
+        return root.GetProperty("Data").Deserialize<AccountGroupOverview>()
             ??throw new IOException("账号列表数据不完整。");
     }
 
@@ -203,7 +217,7 @@ public partial class LinkAccountWindow : Window
         var root=doc.RootElement;
         if(!root.TryGetProperty("Ok",out var ok) || !ok.GetBoolean())
             throw new IOException(root.TryGetProperty("Error",out var e)?e.GetString():"后台链接失败");
-        return JsonSerializer.Deserialize<SignalLinkSnapshot>(root.GetProperty("Data").GetRawText());
+        return root.GetProperty("Data").Deserialize<SignalLinkSnapshot>();
     }
 
     static BitmapImage CreateQr(string text)

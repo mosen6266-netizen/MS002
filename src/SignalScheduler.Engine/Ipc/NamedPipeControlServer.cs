@@ -47,7 +47,7 @@ public sealed class NamedPipeControlServer : BackgroundService
             throw new ArgumentException("请求缺少有效参数。");
         try
         {
-            return JsonSerializer.Deserialize<T>(data.GetRawText())
+            return data.Deserialize<T>()
                 ??throw new ArgumentException("参数内容为空。");
         }
         catch(JsonException)
@@ -96,6 +96,9 @@ public sealed class NamedPipeControlServer : BackgroundService
                         break;
                     case ControlCommands.SignalStatus:
                         response=new ControlResponse(true,Data:_guardian.Snapshot);
+                        break;
+                    case ControlCommands.DashboardPulse:
+                        response=new ControlResponse(true,Data:_store.GetDashboardPulse(_guardian.Snapshot,ct));
                         break;
                     case ControlCommands.Dashboard:
                         response=new ControlResponse(true,Data:await _store.GetDashboardAsync(_guardian.Snapshot,ct));

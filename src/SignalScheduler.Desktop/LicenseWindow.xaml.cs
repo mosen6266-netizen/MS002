@@ -26,8 +26,7 @@ public partial class LicenseWindow : UserControl
         if(!root.GetProperty("Ok").GetBoolean())
             throw new IOException(root.TryGetProperty("Error",out var err)
                 ?err.GetString():"授权操作失败。");
-        return JsonSerializer.Deserialize<LicensePublicStatus>(
-            root.GetProperty("Data").GetRawText())
+        return root.GetProperty("Data").Deserialize<LicensePublicStatus>()
             ??throw new IOException("无法读取授权状态。");
     }
 

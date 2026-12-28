@@ -80,6 +80,8 @@ jobs:
             Start-Sleep -Seconds 5
             $app.Refresh()
             if ($app.HasExited) {
+              Get-WinEvent -FilterHashtable @{LogName='Application';Id=1026;StartTime=(Get-Date).AddMinutes(-2)} -ErrorAction SilentlyContinue |
+                Where-Object { $_.Message -match 'SignalScheduler.exe' } | Select-Object -First 1 -ExpandProperty Message
               throw "WPF desktop exited during startup: $($app.ExitCode)"
             }
           } finally {

@@ -314,7 +314,13 @@ public sealed partial class StateStore
         await using var q=c.CreateCommand();
         q.CommandText="""
             SELECT b.job_id,b.script_name,b.group_id,b.group_name,
-                j.state,j.cursor,b.total_steps,b.next_due_ms,b.detail,b.run_token,
+                j.state,j.cursor,b.total_steps,b.next_due_ms,
+                CASE WHEN j.state IN ('RecoveryRequired','Paused') AND (
+                    SELECT event_type FROM v8_event_log WHERE job_id=j.job_id ORDER BY id DESC LIMIT 1
+                ) IN ('dispatch_ambiguous','dispatch_not_sent') THEN COALESCE((
+                    SELECT NULLIF(d.detail,'') FROM v8_dispatch_journal d WHERE d.job_id=j.job_id
+                      AND d.cursor=j.cursor AND d.state IN ('RecoveryRequired','DefinitelyNotSent','Unknown')
+                    ORDER BY d.updated_at DESC,d.rowid DESC LIMIT 1),b.detail) ELSE b.detail END,b.run_token,
                 COALESCE((
                     SELECT d.state FROM v8_dispatch_journal d
                     WHERE d.job_id=j.job_id AND d.cursor=j.cursor
@@ -656,13 +662,24 @@ public sealed partial class StateStore
             throw new InvalidDataException("消息游标越界。");
         var step=steps[(int)d.Cursor];
         var done=d.Cursor+1==count;
+        bool manual=false;
+        if(state=="Paused" && !done)
+        {
+            using var action=ResumeCommand(tx,"""
+                SELECT event_type FROM v8_event_log WHERE job_id=$id AND
+                    event_type NOT IN ('dispatch_confirmed','dispatch_prepared','dispatch_sending')
+                    ORDER BY id DESC LIMIT 1
+                """,("$id",d.JobId));
+            manual=action.ExecuteScalar() is "batch_pause" or "manual_pause";
+        }
         var reminder=!done&&step.PauseAfter;
         var next=done?"Completed":
             (state=="Paused"||reminder)?"Paused":"Running";
         var detail=done
-            ?"剧本已完成，全部消息获得 Signal RPC 接受回执。"
+            ?"剧本已完成，请在历史记录中查看每条消息的提交与核对结果。"
             :reminder
                 ?$"第 {d.Cursor+1} 条成功，按剧本提醒暂停。{step.ReminderText}"
+                :manual?$"用户手动暂停，第 {d.Cursor+1} 条已获得发送回执。"
                 :$"第 {d.Cursor+1} 条获得发送回执，等待下一条。";
         await using(var job=c.CreateCommand())
         {
@@ -706,6 +723,15 @@ public sealed partial class StateStore
             log.Parameters.AddWithValue("$detail",detail);
             log.Parameters.AddWithValue("$now",nowMs/1000);
             await log.ExecuteNonQueryAsync(ct);
+        }
+        if(manual&&!reminder)
+        {
+            // An acknowledgment can arrive after an operator paused a busy job.
+            // Keep both the checkpoint and that explicit pause intent.
+            using var keepPause=ResumeCommand(tx,"""
+                INSERT INTO v8_event_log(job_id,event_type,detail,created_at) VALUES($j,'batch_pause',$d,$n)
+                """,("$j",d.JobId),("$d",detail),("$n",nowMs/1000));
+            await keepPause.ExecuteNonQueryAsync(ct);
         }
         tx.Commit();
     }

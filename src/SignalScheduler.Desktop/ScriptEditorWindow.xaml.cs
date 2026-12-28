@@ -309,7 +309,7 @@ public partial class ScriptEditorWindow : UserControl
         if(!root.GetProperty("Ok").GetBoolean())
             throw new IOException(root.TryGetProperty("Error",out var err)
                 ?err.GetString():"后台返回错误。");
-        return JsonSerializer.Deserialize<T>(root.GetProperty("Data").GetRawText())
+        return root.GetProperty("Data").Deserialize<T>()
             ??throw new IOException("后台返回的数据格式错误。");
     }
 
@@ -361,6 +361,7 @@ public partial class ScriptEditorWindow : UserControl
         {
             var raw=await MainWindow.SendAsync(ControlCommands.ScriptRead,8000,
                 new ScriptReadRequest(id));
+            var document=await Task.Run(()=>ReadData<ScriptEditorDocument>(raw));
             // Slow responses must never replace a newer user selection.
             if(generation!=_scriptLoadGeneration)return;
             if(before!=ComputeDraftSignature())
@@ -368,7 +369,6 @@ public partial class ScriptEditorWindow : UserControl
                 StatusText.Text="加载期间编辑内容发生变化，已保留当前内容；需要时请重新选择剧本。";
                 return;
             }
-            var document=ReadData<ScriptEditorDocument>(raw);
             if(document.ScriptId!=id)
                 throw new IOException("后台返回的剧本与所选剧本不一致。");
             LoadDocument(document);
@@ -1130,7 +1130,7 @@ public partial class ScriptEditorWindow : UserControl
             var signature=ComputeDraftSignature();
             var generation=_scriptLoadGeneration;
             var raw=await MainWindow.SendAsync(ControlCommands.ScriptSave,16000,request);
-            var doc=ReadData<ScriptEditorDocument>(raw);
+            var doc=await Task.Run(()=>ReadData<ScriptEditorDocument>(raw));
             if(generation!=_scriptLoadGeneration || _scriptId!=originalScriptId ||
                signature!=ComputeDraftSignature())
             {
