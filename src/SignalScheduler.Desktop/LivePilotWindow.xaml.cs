@@ -129,7 +129,7 @@ public partial class LivePilotWindow : Window
            AccountBox.SelectedItem is not ManagedAccount account ||
            GroupBox.SelectedItem is not ManagedGroup group)return;
 
-        if(MessageBox.Show(this,
+        if(NoticeWindow.ShowMessage(this,
             $"这是一次真实的自动发送测试！\n\n"+
             $"剧本：{script.Name}（{script.StepCount} 条）\n"+
             $"账号：{account.Account}\n"+
@@ -168,7 +168,7 @@ public partial class LivePilotWindow : Window
             var prompt=action=="resume"
                 ?"这会让已暂停的真实自动发送任务继续下一条。确定吗？"
                 :"停止后不会自动恢复。确定终止这次真实测试吗？";
-            if(MessageBox.Show(this,prompt,"确认实发任务操作",
+            if(NoticeWindow.ShowMessage(this,prompt,"确认实发任务操作",
                 MessageBoxButton.YesNo,MessageBoxImage.Warning)
                 !=MessageBoxResult.Yes)return;
         }

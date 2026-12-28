@@ -8,7 +8,7 @@ using Xunit;
 
 namespace SignalScheduler.Migration.Tests;
 
-public sealed class LiveBatchTests
+public sealed partial class LiveBatchTests
 {
     static readonly CancellationToken Ct=CancellationToken.None;
 

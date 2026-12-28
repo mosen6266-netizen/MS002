@@ -19,7 +19,7 @@ public static class LiveTaskMonitor
     /// Paused, WaitingSignal, Stopping and RecoveryRequired are NOT terminal:
     /// operators must still be able to inspect and handle them here.
     /// </summary>
-    public static bool IsCurrent(LiveBatchItem item)=>item.State is
+    public static bool IsCurrent(LiveBatchItem item)=>item.Recoverable || item.State is
         "Created" or "Running" or "Paused" or "WaitingSignal"
         or "Stopping" or "RecoveryRequired";
 

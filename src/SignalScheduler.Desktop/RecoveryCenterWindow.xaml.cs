@@ -154,7 +154,7 @@ public partial class RecoveryCenterWindow : UserControl
            JobsGrid.SelectedItem is not RecoveryJobItem job || job.IsLegacy ||
            job.State is not ("Running" or "WaitingSignal" or "Stopping")) return;
         var confirmedSnapshot=_overview;
-        var answer=MessageBox.Show(Window.GetWindow(this),
+        var answer=NoticeWindow.ShowMessage(Window.GetWindow(this),
             $"确认暂停任务「{job.Name}」？\n\n如果已有消息进入发送阶段，暂停不会撤回这条消息，必须核对发送记录。",
             "确认手动暂停",MessageBoxButton.YesNo,MessageBoxImage.Warning);
         if(answer!=MessageBoxResult.Yes) return;
@@ -223,7 +223,7 @@ public partial class RecoveryCenterWindow : UserControl
             ?"我已经在 Signal 群中核实这条消息确实已发出；不再重发，游标前进一步。"
             :"我已经在 Signal 群中核实这条消息没有发出；留在原位置，稍后可手动继续。";
         var confirmedSnapshot=_overview;
-        var confirmation=MessageBox.Show(Window.GetWindow(this),
+        var confirmation=NoticeWindow.ShowMessage(Window.GetWindow(this),
             $"你正在人工裁定一条真实发送的未知结果。\n\n任务：{job.JobId}\n"+
             $"发送记录：{message.DispatchKey}\n\n结论：{description}\n\n"+
             $"核对依据：{evidence}\n\n该操作会写入持久审计记录，不能撤回。确定吗？",

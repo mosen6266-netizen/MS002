@@ -156,7 +156,7 @@
      <TextBlock x:Name="SelectedTaskText" Text="选择上表中的群组任务查看详情。" TextWrapping="Wrap" LineHeight="20" FontSize="13"
       Foreground="{StaticResource TextSecondary}"/>
     </ScrollViewer>
-    <TextBlock Text="剩余时间为下限估算，未计入排队、网络、发送和回执耗时。结果不明时，请到异常恢复中核对。"
+    <TextBlock Text="剩余时间为下限估算，未计入排队、网络、发送和回执耗时。异常暂停时，点「手动继续」核对发送位置。"
      Style="{StaticResource Caption}" FontSize="11" TextWrapping="Wrap" Margin="0,7,0,0"/>
    </StackPanel>
   </Border>

@@ -38,12 +38,13 @@ public sealed class LiveBatchRunner : BackgroundService
         _queueTelemetry=queueTelemetry;
     }
 
-    async Task SimulateTypingAsync(StateStore.DueLiveBatch due,CancellationToken ct)
+    async Task<bool> SimulateTypingAsync(StateStore.DueLiveBatch due,CancellationToken ct)
     {
         var remaining=Math.Clamp(due.Step.TypingSeconds,0,300);
-        if(remaining==0) return;
+        if(remaining==0)return _store.IsCurrentBatch(due.Dispatch);
 
-        while(remaining>0 && !ct.IsCancellationRequested)
+        var current=true;
+        while(remaining>0 && current && !ct.IsCancellationRequested)
         {
             try
             {
@@ -54,7 +55,11 @@ public sealed class LiveBatchRunner : BackgroundService
             catch { /* Typing failures never imply a Signal message was sent. */ }
 
             var seconds=Math.Min(remaining,10);
-            await Task.Delay(TimeSpan.FromSeconds(seconds),ct);
+            for(int i=0;i<seconds;i++)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(1),ct);
+                if(!_store.IsCurrentBatch(due.Dispatch)){current=false;break;}
+            }
             remaining-=seconds;
         }
         try
@@ -64,6 +69,7 @@ public sealed class LiveBatchRunner : BackgroundService
         }
         catch(OperationCanceledException) when(ct.IsCancellationRequested){throw;}
         catch { }
+        return current;
     }
 
     async Task ProcessGroupAsync(StateStore.DueLiveBatch due,CancellationToken ct)
@@ -82,11 +88,12 @@ public sealed class LiveBatchRunner : BackgroundService
         try
         {
             var jobId=due.Dispatch.JobId;
+            if(!_store.IsCurrentBatch(due.Dispatch))return;
             if(!string.Equals(_guardian.Snapshot.State,"healthy",
                 StringComparison.OrdinalIgnoreCase))
             {
                 await _store.PauseLiveBatchForSafetyAsync(jobId,
-                    "Signal 服务断开或不健康，该群已暂停，等待人工继续。",CancellationToken.None);
+                    "Signal 服务断开或不健康，该群已暂停，等待人工继续。",CancellationToken.None,due.Dispatch.ResumeEpoch);
                 return;
             }
 
@@ -96,7 +103,7 @@ public sealed class LiveBatchRunner : BackgroundService
             {
                 await _store.PauseLiveBatchForSafetyAsync(jobId,
                     $"在线授权检查异常：{ex.GetType().Name}，群组已暂停。",
-                    CancellationToken.None);
+                    CancellationToken.None,due.Dispatch.ResumeEpoch);
                 return;
             }
             if(!LicenseDispatchPolicy.CanDispatch(license,
@@ -104,7 +111,7 @@ public sealed class LiveBatchRunner : BackgroundService
             {
                 await _store.PauseLiveBatchForSafetyAsync(jobId,
                     "授权未生效、已失效或已超出服务器签名的有效租期，群组已暂停。",
-                    CancellationToken.None);
+                    CancellationToken.None,due.Dispatch.ResumeEpoch);
                 return;
             }
 
@@ -121,12 +128,12 @@ public sealed class LiveBatchRunner : BackgroundService
                 {
                     await _store.PauseLiveBatchForSafetyAsync(jobId,
                         $"图片附件校验失败：{ex.Message}，未发送下一条。",
-                        CancellationToken.None);
+                        CancellationToken.None,due.Dispatch.ResumeEpoch);
                     return;
                 }
             }
 
-            await SimulateTypingAsync(due,ct);
+            if(!await SimulateTypingAsync(due,ct))return;
 
             // Typing can last several minutes. A healthy Signal connection or
             // authorization at the start of that delay is not permission to
@@ -136,7 +143,7 @@ public sealed class LiveBatchRunner : BackgroundService
             {
                 await _store.PauseLiveBatchForSafetyAsync(jobId,
                     "输入等待期间 Signal 已断开或不健康，未发送下一条；请手动核对后继续。",
-                    CancellationToken.None);
+                    CancellationToken.None,due.Dispatch.ResumeEpoch);
                 return;
             }
             try
@@ -147,7 +154,7 @@ public sealed class LiveBatchRunner : BackgroundService
             {
                 await _store.PauseLiveBatchForSafetyAsync(jobId,
                     $"发送前授权复核异常：{ex.GetType().Name}，未发送下一条。",
-                    CancellationToken.None);
+                    CancellationToken.None,due.Dispatch.ResumeEpoch);
                 return;
             }
             if(!LicenseDispatchPolicy.CanDispatch(license,
@@ -155,10 +162,11 @@ public sealed class LiveBatchRunner : BackgroundService
             {
                 await _store.PauseLiveBatchForSafetyAsync(jobId,
                     "输入等待期间授权已失效或本地签名租期结束，未发送下一条。",
-                    CancellationToken.None);
+                    CancellationToken.None,due.Dispatch.ResumeEpoch);
                 return;
             }
 
+            if(!_store.IsCurrentBatch(due.Dispatch))return;
             // Send read receipts immediately before speaking, AFTER typing.
             // Messages arriving during the typing animation must not be missed.
             // Only this exact account/group is read; other accounts remain unread.
@@ -173,7 +181,7 @@ public sealed class LiveBatchRunner : BackgroundService
                     await _store.PauseLiveBatchForSafetyAsync(jobId,
                         $"发言前已读未完成（{read.Code}，已请求 {read.Accepted}/{read.Selected}，待处理 {read.Remaining}）。"+
                         "已暂停本群下一句，其他群和账号不受影响。请检查已读诊断后手动继续。",
-                        CancellationToken.None);
+                        CancellationToken.None,due.Dispatch.ResumeEpoch);
                     return;
                 }
             }
@@ -182,7 +190,7 @@ public sealed class LiveBatchRunner : BackgroundService
             {
                 await _store.PauseLiveBatchForSafetyAsync(jobId,
                     "发言前已读处理超时（READ_PHASE_TIMEOUT），未发送下一句；请核对已读诊断。",
-                    CancellationToken.None);
+                    CancellationToken.None,due.Dispatch.ResumeEpoch);
                 return;
             }
             catch(Exception ex)
@@ -190,7 +198,7 @@ public sealed class LiveBatchRunner : BackgroundService
                 await _store.PauseLiveBatchForSafetyAsync(jobId,
                     $"发言前已读处理异常（READ_PHASE_EXCEPTION:{ex.GetType().Name}），"+
                     "未发送下一句；请检查已读诊断。",
-                    CancellationToken.None);
+                    CancellationToken.None,due.Dispatch.ResumeEpoch);
                 return;
             }
 
@@ -210,7 +218,7 @@ public sealed class LiveBatchRunner : BackgroundService
                 else
                     await _store.PauseLiveBatchForSafetyAsync(jobId,
                         send.Detail??"未获得可靠的发送结果，等待人工核对。",
-                        CancellationToken.None);
+                        CancellationToken.None,due.Dispatch.ResumeEpoch);
             }
             catch(OperationCanceledException) when(ct.IsCancellationRequested)
             {
@@ -224,7 +232,7 @@ public sealed class LiveBatchRunner : BackgroundService
                 {
                     await _store.PauseLiveBatchForSafetyAsync(jobId,
                         $"发送异常：{ex.GetType().Name}；此群已停止自动推进。",
-                        CancellationToken.None);
+                        CancellationToken.None,due.Dispatch.ResumeEpoch);
                 }
                 catch { }
             }
@@ -266,7 +274,7 @@ public sealed class LiveBatchRunner : BackgroundService
                     due.Dispatch.JobId,
                     "异常停止：后台调度发生未处理错误（"+
                         ex.GetType().Name+"），请检查恢复记录并手动决定是否继续。",
-                    CancellationToken.None);
+                    CancellationToken.None,due.Dispatch.ResumeEpoch);
             }
             catch
             {

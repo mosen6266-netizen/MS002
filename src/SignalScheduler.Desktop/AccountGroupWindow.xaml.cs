@@ -197,7 +197,7 @@ public partial class AccountGroupWindow : UserControl
               "不会删除手机上的 Signal 主账号或其他账号；既有任务历史保留。"+
               "如需恢复，之后可以重新扫码连接。";
         var title=forRelink?"确认重新扫码登录":"确认删除本机账号";
-        if(MessageBox.Show(Window.GetWindow(this),warning,title,
+        if(NoticeWindow.ShowMessage(Window.GetWindow(this),warning,title,
                 MessageBoxButton.YesNo,MessageBoxImage.Warning)!=MessageBoxResult.Yes)
             return;
 

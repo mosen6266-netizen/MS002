@@ -254,7 +254,7 @@ public partial class MainWindow : Window
             if(_criticalQueue.PendingCount>0)
                 warning+=$"还有 {_criticalQueue.PendingCount} 条重要异常提醒尚未确认。\n"+
                     "关闭此界面后，未确认的弹窗将无法继续显示。\n\n";
-            var result=MessageBox.Show(this,
+            var result=NoticeWindow.ShowMessage(this,
                 warning+"确认仍要关闭 Signal 调度台吗？",
                 "确认关闭 Signal 调度台",
                 MessageBoxButton.YesNo,MessageBoxImage.Warning);
@@ -331,6 +331,7 @@ public partial class MainWindow : Window
         _refreshing=true;
         try
         {
+            ShowNextCritical();
             var raw=await SendAsync(ControlCommands.Dashboard,6000);
             if(string.IsNullOrWhiteSpace(raw))
                 throw new IOException("后台没有响应。");
@@ -370,7 +371,7 @@ public partial class MainWindow : Window
                 .ToHashSet(StringComparer.Ordinal);
             if(unresolved.Except(_unresolvedJobs).Any())
                 ShowCriticalAlert("检测到发送结果待确认的任务。\n"+
-                    "请查看「任务与恢复」，在 Signal 核对后再决定后续操作。");
+                    "请在「运行任务」中点「手动继续」，对照 Signal 核对发送位置。");
             _unresolvedJobs.Clear();
             _unresolvedJobs.UnionWith(unresolved);
 
@@ -448,7 +449,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            var response=await SendAsync(ControlCommands.LiveBatchList,4000);
+            var response=await SendAsync(ControlCommands.BatchAlerts,4000);
             var jobs=Unwrap<List<LiveBatchItem>>(response);
             var runningCount=jobs.Count(x=>x.State=="Running");
             _hasLiveJobs=runningCount>0;
@@ -543,11 +544,12 @@ public partial class MainWindow : Window
 
     void ShowNextCritical()
     {
-        if(!IsLoaded || !_criticalQueue.TryBegin(out var message))return;
+        if(!IsLoaded || OwnedWindows.OfType<Window>().Any(w=>w.IsVisible) ||
+           !_criticalQueue.TryBegin(out var message))return;
         UpdateAlertSummary();
         Dispatcher.BeginInvoke(new Action(()=>
         {
-            if(!IsLoaded)
+            if(!IsLoaded || OwnedWindows.OfType<Window>().Any(w=>w.IsVisible))
             {
                 // Do not lose a queued alert when switching or reloading
                 // the window between enqueue and modal presentation.
@@ -567,7 +569,7 @@ public partial class MainWindow : Window
                 Navigate("tasks",forCriticalAlert:true);
                 Topmost=true;
                 Activate();
-                MessageBox.Show(this,
+                NoticeWindow.ShowMessage(this,
                     CriticalAlertQueue.DialogText(message),
                     "Signal 调度台 - 重要提醒",
                     MessageBoxButton.OK,MessageBoxImage.Warning);
@@ -736,7 +738,7 @@ public partial class MainWindow : Window
                 State(signalDiagnostic,"LastExitCategory")));
             await File.WriteAllTextAsync(picker.FileName,report,
                 new System.Text.UTF8Encoding(true));
-            MessageBox.Show(this,
+            NoticeWindow.ShowMessage(this,
                 "脱敏诊断报告已保存。\n"+
                 "报告不包含手机号、群名、账号备注、剧本正文、授权密钥或原始日志。\n"+
                 "如果后台不可用，相应状态会显示为未知。",
@@ -744,7 +746,7 @@ public partial class MainWindow : Window
         }
         catch(Exception)
         {
-            MessageBox.Show(this,"无法保存诊断报告，请检查磁盘空间和保存位置的写入权限。",
+            NoticeWindow.ShowMessage(this,"无法保存诊断报告，请检查磁盘空间和保存位置的写入权限。",
                 "诊断报告保存失败",MessageBoxButton.OK,MessageBoxImage.Warning);
         }
         finally

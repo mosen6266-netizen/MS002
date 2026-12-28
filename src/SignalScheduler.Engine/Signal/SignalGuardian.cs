@@ -403,6 +403,7 @@ public sealed class SignalGuardian : BackgroundService
         if(sanitized is null && crashCode.Length==0)return;
         if(crashCode.Length>0)
             sanitized="ERROR SignalRuntime."+crashCode;
+        if(sanitized is null)return;
         if(sanitized.StartsWith("ERROR ",StringComparison.Ordinal))
         {
             _lastDaemonErrorCategory=sanitized;

@@ -66,7 +66,13 @@ public sealed class NamedPipeControlServer : BackgroundService
                 await pipe.WaitForConnectionAsync(ct);
                 using var reader=new StreamReader(pipe,leaveOpen:true);
                 using var writer=new StreamWriter(pipe,leaveOpen:true){AutoFlush=true};
-                var line=await reader.ReadLineAsync(ct);
+                // An idle or stalled UI connection must not monopolize the control pipe.
+                string? line;
+                using(var inputTimeout=CancellationTokenSource.CreateLinkedTokenSource(ct))
+                {
+                    inputTimeout.CancelAfter(TimeSpan.FromSeconds(15));
+                    line=await reader.ReadLineAsync(inputTimeout.Token);
+                }
                 if(string.IsNullOrWhiteSpace(line)) continue;
 
                 var request=JsonSerializer.Deserialize<ControlRequest>(line);
@@ -79,7 +85,7 @@ public sealed class NamedPipeControlServer : BackgroundService
                     case ControlCommands.Status:
                         var s=_guardian.Snapshot;
                         response=new ControlResponse(true,Data:new{
-                            version="9.0.7",
+                            version="9.2.0",
                             engine="running",
                             signal=s.State,
                             signalDetail=s.Detail,
@@ -110,11 +116,32 @@ public sealed class NamedPipeControlServer : BackgroundService
                     case ControlCommands.ReadHealth:
                         response=new ControlResponse(true,Data:await _read.GetHealthAsync(ct));
                         break;
+                    case ControlCommands.ResumePreview:
+                    case ControlCommands.ResumeApply:
+                        try
+                        {
+                            response=new ControlResponse(true,Data:request.Command==ControlCommands.ResumePreview
+                                ?_store.PreviewResume(ParsePayload<ResumePreviewRequest>(request.Payload),ct)
+                                :_store.ApplyResume(ParsePayload<ResumeChoice>(request.Payload),ct));
+                        }
+                        catch(Exception ex) when(ex is InvalidOperationException or ArgumentException or InvalidDataException)
+                        {
+                            response=new ControlResponse(false,Error:ex.Message);
+                        }
+                        catch(Exception ex) when(ex is JsonException or Microsoft.Data.Sqlite.SqliteException)
+                        {
+                            response=new ControlResponse(false,Error:"未能读取或保存任务进度，请刷新检查，避免重复操作。");
+                        }
+                        break;
+                    case ControlCommands.BatchMonitor:
+                    case ControlCommands.BatchAlerts:
                     case ControlCommands.LiveBatchList:
                         // Overlay ephemeral account-lock telemetry on the
                         // persisted snapshot. Only the UI receives this flag;
                         // durable dispatch decisions still use SQLite state.
-                        var liveJobs=await _store.ListLiveBatchAsync(ct);
+                        var liveJobs=request.Command==ControlCommands.LiveBatchList
+                            ?await _store.ListLiveBatchAsync(ct)
+                            :await _store.MonitorBatchesAsync(request.Command==ControlCommands.BatchAlerts,ct);
                         response=new ControlResponse(true,Data:liveJobs.Select(job=>
                             job.State=="Running" &&
                             _queueTelemetry.IsWaitingForAccount(job.JobId)
@@ -207,6 +234,8 @@ public sealed class NamedPipeControlServer : BackgroundService
                         try
                         {
                             var control=ParsePayload<LiveBatchControlRequest>(request.Payload);
+                            if(control.Action=="resume")
+                                throw new InvalidOperationException("请从运行任务读取最新进度并核对后继续。");
                             response=new ControlResponse(true,
                                 Data:await _store.ControlLiveBatchAsync(control,ct));
                         }
@@ -543,7 +572,9 @@ public sealed class NamedPipeControlServer : BackgroundService
                         break;
                 }
 
-                await writer.WriteLineAsync(JsonSerializer.Serialize(response));
+                using var outputTimeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
+                outputTimeout.CancelAfter(TimeSpan.FromSeconds(15));
+                await writer.WriteLineAsync(JsonSerializer.Serialize(response).AsMemory(),outputTimeout.Token);
             }
             catch(OperationCanceledException) when(ct.IsCancellationRequested){break;}
             catch{await Task.Delay(300,ct);}

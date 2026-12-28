@@ -67,7 +67,7 @@ public partial class LiveProbeWindow : Window
             $"账号：{account.Account}\n群组：{group.Name}\n\n"+
             "必须确认群组成员同意测试，并且这是你专门用于测试的群组。\n"+
             "发送后无法撤回，出现超时也不能盲目重试。\n\n确定立即实发吗？";
-        if(MessageBox.Show(this,question,"最后确认：真实发出一条消息",
+        if(NoticeWindow.ShowMessage(this,question,"最后确认：真实发出一条消息",
             MessageBoxButton.YesNo,MessageBoxImage.Warning)!=MessageBoxResult.Yes)
             return;
 

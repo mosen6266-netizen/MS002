@@ -15,8 +15,11 @@ public sealed partial class StateStore
     public sealed record DueLiveBatch(
         DispatchIdentity Dispatch,ScriptEditorStep Step,string ScriptName,string GroupName);
 
+    volatile bool _batchReady;
+    readonly System.Collections.Concurrent.ConcurrentDictionary<(string,string),long[]> _batchEstimates=new();
     public async Task InitializeLiveBatchAsync(CancellationToken ct)
     {
+        if(_batchReady)return;
         await using var c=Open();
         await using var q=c.CreateCommand();
         q.CommandText="""
@@ -33,6 +36,12 @@ public sealed partial class StateStore
                 detail TEXT NOT NULL,
                 created_at INTEGER NOT NULL
             );
+            CREATE INDEX IF NOT EXISTS idx_v8_jobs_state ON v8_jobs(state,job_id);
+            CREATE INDEX IF NOT EXISTS idx_v8_events_by_job ON v8_event_log(job_id,id DESC);
+            CREATE INDEX IF NOT EXISTS idx_v8_events_resume_epoch ON v8_event_log(job_id,id DESC)
+                WHERE event_type='batch_resume';
+            CREATE INDEX IF NOT EXISTS idx_v8_events_by_dispatch ON v8_event_log(dispatch_key,event_type);
+            CREATE INDEX IF NOT EXISTS idx_v8_dispatch_cursor ON v8_dispatch_journal(job_id,cursor,updated_at DESC);
             CREATE INDEX IF NOT EXISTS idx_v8_live_batch_due
                 ON v8_live_batch_jobs(next_due_ms,created_at);
             CREATE INDEX IF NOT EXISTS idx_v8_live_batch_group
@@ -43,6 +52,7 @@ public sealed partial class StateStore
                 ON v8_dispatch_journal(job_id,updated_at,dispatch_key);
             """;
         await q.ExecuteNonQueryAsync(ct);
+        _batchReady=true;
     }
 
     private sealed record PreparedLiveBatchMedia(
@@ -187,7 +197,7 @@ public sealed partial class StateStore
                     SELECT 1 FROM v8_jobs j
                     JOIN v8_live_batch_jobs b ON b.job_id=j.job_id
                     WHERE b.group_id=$g AND j.state IN
-                        ('Running','Paused','Sending','RecoveryRequired')
+                        ('Running','Paused','Sending','RecoveryRequired','WaitingSignal','Stopping')
                     LIMIT 1;
                     """;
                 conflict.Parameters.AddWithValue("$g",groupId);
@@ -265,7 +275,38 @@ public sealed partial class StateStore
         return new LiveBatchStartResult(created,created.Count,sendable.Length);
     }
 
-    public async Task<IReadOnlyList<LiveBatchItem>> ListLiveBatchAsync(CancellationToken ct)
+    public Task<IReadOnlyList<LiveBatchItem>> ListLiveBatchAsync(CancellationToken ct)=>
+        ReadBatchesAsync(false,false,null,ct);
+
+    public Task<IReadOnlyList<LiveBatchItem>> MonitorBatchesAsync(bool alertsOnly,CancellationToken ct)=>
+        ReadBatchesAsync(true,alertsOnly,null,ct);
+
+    // A frozen plan never changes under the same job id and run token. Keep
+    // suffix durations only, never message text. Due times always come from SQLite.
+    long[] EstimateSteps(SqliteConnection c,string id,string token)
+    {
+        if(_batchEstimates.TryGetValue((id,token),out var cached))return cached;
+        using var q=c.CreateCommand();
+        q.CommandText="SELECT steps_json FROM v8_live_batch_jobs WHERE job_id=$id AND run_token=$token";
+        q.Parameters.AddWithValue("$id",id);
+        q.Parameters.AddWithValue("$token",token);
+        if(q.ExecuteScalar() is not string json)return [];
+        var steps=JsonSerializer.Deserialize<ScriptEditorStep[]>(json);
+        if(steps is null || steps.Length>1500)return [];
+        var remaining=new long[steps.Length+1];
+        for(int i=steps.Length-1;i>=0;i--)
+        {
+            if(steps[i] is not {} step)return [];
+            remaining[i]=remaining[i+1]+Math.Max(0,step.TypingSeconds)*1000L+
+                (i==steps.Length-1?0:Math.Max(5,step.DelayAfter)*1000L);
+        }
+        if(_batchEstimates.Count>=128)_batchEstimates.Clear();
+        _batchEstimates[(id,token)]=remaining;
+        return remaining;
+    }
+
+    async Task<IReadOnlyList<LiveBatchItem>> ReadBatchesAsync(
+        bool active,bool alerts,string? id,CancellationToken ct)
     {
         await InitializeLiveBatchAsync(ct);
         await using var c=Open();
@@ -273,46 +314,45 @@ public sealed partial class StateStore
         await using var q=c.CreateCommand();
         q.CommandText="""
             SELECT b.job_id,b.script_name,b.group_id,b.group_name,
-                j.state,j.cursor,b.total_steps,b.next_due_ms,b.detail,
-                CASE WHEN j.state='Running' THEN b.steps_json ELSE NULL END,
+                j.state,j.cursor,b.total_steps,b.next_due_ms,b.detail,b.run_token,
                 COALESCE((
                     SELECT d.state FROM v8_dispatch_journal d
                     WHERE d.job_id=j.job_id AND d.cursor=j.cursor
-                    ORDER BY d.updated_at DESC LIMIT 1
+                    ORDER BY d.updated_at DESC,d.rowid DESC LIMIT 1
                 ),'')
-            FROM v8_live_batch_jobs b JOIN v8_jobs j ON j.job_id=b.job_id
-            ORDER BY b.created_at DESC,b.job_id LIMIT 1000;
+            FROM v8_jobs j JOIN v8_live_batch_jobs b ON j.job_id=b.job_id
             """;
+        if(id is not null)
+        {
+            q.CommandText+=" WHERE j.job_id=$id";
+            q.Parameters.AddWithValue("$id",id);
+        }
+        else if(active)
+        {
+            q.CommandText+=" WHERE j.state IN ('Created','Running','Paused','WaitingSignal','Stopping','RecoveryRequired','Failed')";
+            if(alerts)q.CommandText+=" OR (j.state='Stopped' AND b.detail NOT LIKE '%用户%' AND b.detail NOT LIKE '%手动%')";
+        }
+        q.CommandText+=" ORDER BY b.created_at DESC,b.job_id"+(active?"":" LIMIT 1000");
         await using var r=await q.ExecuteReaderAsync(ct);
         while(await r.ReadAsync(ct))
         {
             var state=r.GetString(4);
             var cursor=r.GetInt64(5);
             long estimated=0;
-            if(state=="Running")
+            if(state=="Running"&&!alerts)
             {
                 try
                 {
-                    var steps=r.IsDBNull(9)?null:
-                        JsonSerializer.Deserialize<ScriptEditorStep[]>(r.GetString(9));
-                    if(steps is not null)
-                    {
-                        // First future step cannot begin before the persisted due time.
-                        estimated=Math.Max(0,r.GetInt64(7)-DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-                        for(var i=(int)Math.Clamp(cursor,0,steps.Length);i<steps.Length;i++)
-                        {
-                            estimated+=Math.Max(0,steps[i].TypingSeconds)*1000L;
-                            if(i<steps.Length-1)
-                                estimated+=Math.Max(5,steps[i].DelayAfter)*1000L;
-                        }
-                    }
+                    var eta=EstimateSteps(c,r.GetString(0),r.GetString(9));
+                    if(cursor>=0&&cursor<eta.Length)
+                        estimated=Math.Max(0,r.GetInt64(7)-DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())+eta[cursor];
                 }
-                catch(JsonException) { /* Unknown ETA rather than abort task listing. */ }
+                catch(JsonException) { /* A damaged snapshot must not hide other jobs. */ }
             }
             rows.Add(new LiveBatchItem(
                 r.GetString(0),r.GetString(1),r.GetString(2),r.GetString(3),
                 state,cursor,r.GetInt32(6),r.GetInt64(7),
-                r.GetString(8),estimated,r.GetString(10)));
+                r.GetString(8),estimated,r.GetString(10),Recoverable:state=="Failed"));
         }
         return rows;
     }
@@ -470,6 +510,7 @@ public sealed partial class StateStore
                          ('batch_step_confirmed','batch_reminder_pause','batch_completed'))
                         OR (d.state='ManuallyConfirmed' AND
                             e.event_type='manual_confirmed_sent')
+                        OR (d.state='Skipped' AND e.event_type='batch_step_skipped')
                       )
                 );
                 """;
@@ -498,6 +539,7 @@ public sealed partial class StateStore
                          ('batch_step_confirmed','batch_reminder_pause','batch_completed'))
                         OR (d.state='ManuallyConfirmed' AND
                             e.event_type='manual_confirmed_sent')
+                        OR (d.state='Skipped' AND e.event_type='batch_step_skipped')
                       )
                   );
                 """;
@@ -530,6 +572,10 @@ public sealed partial class StateStore
         return paused;
     }
 
+    static string BatchPayloadHash(ScriptEditorStep step,string groupId)=>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+            string.Join("|",step.Message,step.Attachment,step.Account,groupId)))).ToLowerInvariant();
+
     public async Task<IReadOnlyList<DueLiveBatch>> FindDueLiveBatchAsync(
         long nowMs,int limit,CancellationToken ct)
     {
@@ -538,10 +584,12 @@ public sealed partial class StateStore
         await PauseUnfinalizedConfirmedBatchesAsync(ct);
         await using var c=Open();
         var due=new List<DueLiveBatch>();
+        var damaged=new List<string>();
         await using var q=c.CreateCommand();
         q.CommandText="""
             SELECT b.job_id,b.run_token,b.group_id,b.steps_json,j.cursor,
-                   b.total_steps,b.script_name,b.group_name
+                   b.total_steps,b.script_name,b.group_name,
+                   COALESCE((SELECT MAX(id) FROM v8_event_log WHERE job_id=j.job_id AND event_type='batch_resume'),0)
             FROM v8_live_batch_jobs b JOIN v8_jobs j ON j.job_id=b.job_id
             WHERE j.state='Running' AND b.next_due_ms<=$now
             ORDER BY b.next_due_ms,b.created_at LIMIT $limit;
@@ -554,18 +602,25 @@ public sealed partial class StateStore
             var id=r.GetString(0);
             var token=r.GetString(1);
             var groupId=r.GetString(2);
-            var steps=JsonSerializer.Deserialize<ScriptEditorStep[]>(r.GetString(3));
+            ScriptEditorStep[]? steps;
+            try{steps=JsonSerializer.Deserialize<ScriptEditorStep[]>(r.GetString(3));}
+            catch(JsonException){damaged.Add(id);continue;}
             var cursor=r.GetInt64(4);
             var total=r.GetInt32(5);
-            if(steps is null || steps.Length!=total || cursor<0 || cursor>=total)
-                throw new InvalidDataException("任务消息快照或游标损坏，已停止后续发送。");
+            if(steps is null || steps.Length!=total || cursor<0 || cursor>=total ||
+               steps[cursor] is null || string.IsNullOrWhiteSpace(steps[cursor].Account))
+            {
+                damaged.Add(id);
+                continue;
+            }
             var step=steps[(int)cursor];
-            var data=string.Join("|",step.Message,step.Attachment,step.Account,groupId);
-            var hash=Convert.ToHexString(SHA256.HashData(
-                Encoding.UTF8.GetBytes(data))).ToLowerInvariant();
+            var hash=BatchPayloadHash(step,groupId);
             due.Add(new DueLiveBatch(new DispatchIdentity(id,token,0,cursor,
-                groupId,step.Account,hash),step,r.GetString(6),r.GetString(7)));
+                groupId,step.Account,hash){ResumeEpoch=r.GetInt64(8)},step,r.GetString(6),r.GetString(7)));
         }
+        await r.CloseAsync();
+        foreach(var broken in damaged)
+            await PauseLiveBatchForSafetyAsync(broken,"剧本快照或进度异常，已隔离本群。请检查原始剧本和记录。",ct);
         return due;
     }
 
@@ -655,8 +710,25 @@ public sealed partial class StateStore
         tx.Commit();
     }
 
+    // A previous typing timer can outlive a pause and immediate resume at the
+    // same cursor. Compare the persisted resume event, not just the position.
+    public bool IsCurrentBatch(DispatchIdentity d)
+    {
+        using var c=Open();
+        using var q=c.CreateCommand();
+        q.CommandText="""
+            SELECT 1 FROM v8_jobs WHERE job_id=$job AND state='Running' AND cursor=$cursor
+              AND COALESCE((SELECT MAX(id) FROM v8_event_log
+                WHERE job_id=$job AND event_type='batch_resume'),0)=$epoch
+            """;
+        q.Parameters.AddWithValue("$job",d.JobId);
+        q.Parameters.AddWithValue("$cursor",d.Cursor);
+        q.Parameters.AddWithValue("$epoch",d.ResumeEpoch??0);
+        return q.ExecuteScalar() is not null;
+    }
+
     public async Task PauseLiveBatchForSafetyAsync(
-        string jobId,string detail,CancellationToken ct)
+        string jobId,string detail,CancellationToken ct,long? expectedEpoch=null)
     {
         if(string.IsNullOrWhiteSpace(jobId)||jobId.Length>256)
             throw new ArgumentException("任务编号无效。");
@@ -672,8 +744,10 @@ public sealed partial class StateStore
             job.Transaction=tx;
             job.CommandText="""
                 UPDATE v8_jobs SET state='Paused',updated_at=$now
-                WHERE job_id=$j AND state='Running';
+                WHERE job_id=$j AND state='Running' AND ($epoch IS NULL OR $epoch=COALESCE(
+                    (SELECT MAX(id) FROM v8_event_log WHERE job_id=$j AND event_type='batch_resume'),0));
                 """;
+            job.Parameters.AddWithValue("$epoch",(object?)expectedEpoch??DBNull.Value);
             job.Parameters.AddWithValue("$now",now);
             job.Parameters.AddWithValue("$j",jobId);
             changed=await job.ExecuteNonQueryAsync(ct);
@@ -749,6 +823,7 @@ public sealed partial class StateStore
                         ('batch_step_confirmed','batch_reminder_pause','batch_completed'))
                     OR (d.state='ManuallyConfirmed' AND
                         e.event_type='manual_confirmed_sent')
+                        OR (d.state='Skipped' AND e.event_type='batch_step_skipped')
                 )
                 LIMIT 1;
                 """;
@@ -845,6 +920,6 @@ public sealed partial class StateStore
             await ev.ExecuteNonQueryAsync(ct);
         }
         tx.Commit();
-        return (await ListLiveBatchAsync(ct)).Single(x=>x.JobId==request.JobId);
+        return (await ReadBatchesAsync(false,false,request.JobId,ct)).Single();
     }
 }

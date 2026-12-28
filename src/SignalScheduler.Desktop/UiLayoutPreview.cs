@@ -105,6 +105,60 @@ internal static class UiLayoutPreview
         var updates=new UpdateCenterWindow();
         Render("update",updates,updates.CheckButton);
 
+        // Exercise the actual modal templates with no engine or account attached.
+        var lines=new[]{"周末活动安排已经确认。","地点在市图书馆一楼大厅。","现场集合时间是上午十点。","请大家带好借阅证，签到后入场。",
+            "活动路线图见附件。","午餐后会有新书分享。","结束后请在门口集合。"}
+            .Select((text,i)=>new ResumeLine(i,i%2==0?"活动组 · 示例 A":"志愿者 · 示例 B",text,i==4,
+                i<3?"Signal 已确认提交":i==3?"发送结果待核对":"未执行")).ToArray();
+        var dialog=new ResumeWindow(new ResumePreview("demo","test","周末读书会","周末活动通知",
+            "连接中断，未收到第 4 条的发送回执。请先在 Signal 群聊中核对。",3,7,false,false,lines));
+        try
+        {
+            dialog.Show();
+            CheckDialog("resume",dialog,dialog.Continue);
+            if(dialog.ContextRows.SelectedIndex!=3 || dialog.Continue.IsEnabled)
+                throw new InvalidOperationException("The review must focus the interruption and require a decision.");
+            dialog.Unsent.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            dialog.ContextRows.SelectedIndex=5;
+            if(!dialog.Continue.IsEnabled || !dialog.Continue.Content.ToString()!.Contains("第 6 条"))
+                throw new InvalidOperationException("Did not select requested starting position.");
+            dialog.Seen.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if(dialog.ContextRows.SelectedIndex!=3 || !dialog.Continue.Content.ToString()!.Contains("第 5 条"))
+                throw new InvalidOperationException("Confirmed delivery must advance exactly one step.");
+            dialog.Width=674;dialog.Height=505;
+            CheckDialog("resume-compact",dialog,dialog.Continue);
+        }
+        finally{dialog.Close();}
+        var notice=new NoticeWindow("该群的连接已中断，任务已暂停。请在「运行任务」中点击「手动继续」，核对第 4 条消息的发送结果。",
+            "任务已暂停",MessageBoxButton.OK,MessageBoxImage.Warning);
+        try{notice.Show();CheckDialog("notice",notice,notice.Accept);}
+        finally{notice.Close();}
+        var confirm=new NoticeWindow("选择从第 6 条继续后，第 4 至 5 条将标记为已跳过。确认对群「周末读书会」执行此操作吗？",
+            "确认更改继续位置",MessageBoxButton.YesNo,MessageBoxImage.Warning);
+        try{confirm.Show();CheckDialog("confirm",confirm,confirm.Reject);}
+        finally{confirm.Close();}
+
+        void CheckDialog(string key,Window window,FrameworkElement action)
+        {
+            window.Dispatcher.Invoke(()=>{},DispatcherPriority.ContextIdle);
+            window.UpdateLayout();
+            var root=(FrameworkElement)VisualTreeHelper.GetChild(window,0);
+            var rect=action.TransformToAncestor(root).TransformBounds(new Rect(action.RenderSize));
+            var w=(int)Math.Ceiling(root.ActualWidth);
+            var h=(int)Math.Ceiling(root.ActualHeight);
+            if(!action.IsVisible || rect.Left<0 || rect.Top<0 || rect.Width<40 || rect.Height<20 ||
+                rect.Right>w+1 || rect.Bottom>h+1)
+                throw new InvalidOperationException($"Clipped {key} action at {rect} within {w}x{h}.");
+            report.AppendLine($"Modal {key} {w}x{h} PASS");
+            if(!export)return;
+            var bitmap=new RenderTargetBitmap(w,h,96,96,PixelFormats.Pbgra32);
+            bitmap.Render(root);
+            var png=new PngBitmapEncoder();
+            png.Frames.Add(BitmapFrame.Create(bitmap));
+            using var output=File.Create(Path.Combine(folder,$"{key}.png"));
+            png.Save(output);
+        }
+
         void Render(string key,UserControl page,FrameworkElement action,DataGrid? table=null)
         {
             shell.UpdatePageHeading(key);

@@ -85,7 +85,7 @@ internal static class JavaRuntimePath
             if(dir.LinkTarget is not null)
                 throw new IOException("运行库目录是链接，拒绝执行。");
             var current=dir.GetAccessControl(AccessControlSections.Owner);
-            var owner=(SecurityIdentifier)current.GetOwner(typeof(SecurityIdentifier));
+            var owner=current.GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier;
             if(owner!=user)
                 throw new UnauthorizedAccessException("运行库目录不属于当前 Windows 用户。");
         }

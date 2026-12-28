@@ -96,7 +96,7 @@ public partial class ScriptEditorWindow : UserControl
                 File.Delete(path);
                 return;
             }
-            if(MessageBox.Show(Window.GetWindow(this),
+            if(NoticeWindow.ShowMessage(Window.GetWindow(this),
                 $"找到 {draft.SavedAt.ToLocalTime():yyyy-MM-dd HH:mm:ss} 的本地草稿。\n"+
                 "恢复后仍需手动点击保存剧本。是否恢复？",
                 "恢复未保存草稿",MessageBoxButton.YesNo,
@@ -450,7 +450,7 @@ public partial class ScriptEditorWindow : UserControl
             _dirty=false;
             return true;
         }
-        var discard=MessageBox.Show(Window.GetWindow(this),
+        var discard=NoticeWindow.ShowMessage(Window.GetWindow(this),
             "当前剧本有尚未保存的修改。确定放弃这些修改吗？",
             "未保存的修改",MessageBoxButton.YesNo,MessageBoxImage.Warning)
             ==MessageBoxResult.Yes;
@@ -494,7 +494,7 @@ public partial class ScriptEditorWindow : UserControl
             MinWidth=470,
             MinHeight=330,
             WindowStartupLocation=WindowStartupLocation.CenterOwner,
-            Style=(Style)FindResource("Dialog"),
+            Style=(Style)FindResource("Modal"),
             ResizeMode=ResizeMode.CanResize
         };
         var layout=new Grid{Margin=new Thickness(18)};
@@ -570,7 +570,7 @@ public partial class ScriptEditorWindow : UserControl
             if(old.ScriptId!=scriptId)
                 throw new IOException("后台返回的历史版本与当前剧本不一致。");
             var original=ComputeDraftSignature();
-            if(MessageBox.Show(Window.GetWindow(this),
+            if(NoticeWindow.ShowMessage(Window.GetWindow(this),
                 $"将版本 {revision.Value} 载入当前编辑区？\n正式剧本不会被直接覆盖，核对后需要手动保存。",
                 "恢复历史剧本",MessageBoxButton.YesNo,
                 MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
@@ -677,7 +677,7 @@ public partial class ScriptEditorWindow : UserControl
         }
         var id=_scriptId;
         var name=NameBox.Text;
-        var confirmation=MessageBox.Show(Window.GetWindow(this),
+        var confirmation=NoticeWindow.ShowMessage(Window.GetWindow(this),
             $"确定删除剧本「{name}」吗？\n\n"+
             "仅删除当前 V8 可编辑剧本，不会删除原 V7 备份或已有的发送历史。"+
             "删除后无法在编辑器中撤销。","删除剧本",
@@ -894,7 +894,7 @@ public partial class ScriptEditorWindow : UserControl
             }
             StatusText.Text=$"图片检查：正常 {good} 条消息，需处理 {problemRows.Count} 条消息。";
             if(problemRows.Count>0)
-                MessageBox.Show(Window.GetWindow(this),
+                NoticeWindow.ShowMessage(Window.GetWindow(this),
                     "以下消息的图片需要处理：\n"+
                     string.Join("\n",problemRows.Take(15))+
                     (problemRows.Count>15?"\n还有其他异常，请查看附件列。":"")+
@@ -965,7 +965,7 @@ public partial class ScriptEditorWindow : UserControl
             // The original reference and its previous health status are
             // intentionally unchanged when importing the replacement fails.
             StatusText.Text=$"图片导入或校验失败，原附件未改变：{ex.Message}";
-            MessageBox.Show(Window.GetWindow(this),ex.Message,"图片导入失败",
+            NoticeWindow.ShowMessage(Window.GetWindow(this),ex.Message,"图片导入失败",
                 MessageBoxButton.OK,MessageBoxImage.Warning);
         }
         finally { _imageImportBusy=false; }
@@ -1038,7 +1038,7 @@ public partial class ScriptEditorWindow : UserControl
                 MinWidth=Math.Min(500,previewWidth),
                 MinHeight=Math.Min(380,previewHeight),
                 WindowStartupLocation=WindowStartupLocation.CenterOwner,
-                Background=Brushes.Black,
+                Style=(Style)FindResource("Modal"),
                 Content=new Border
                 {
                     Padding=new Thickness(15),
@@ -1052,7 +1052,7 @@ public partial class ScriptEditorWindow : UserControl
         catch(Exception ex)
         {
             StatusText.Text=$"无法预览图片：{ex.Message}";
-            MessageBox.Show(Window.GetWindow(this),ex.Message,"图片预览失败",
+            NoticeWindow.ShowMessage(Window.GetWindow(this),ex.Message,"图片预览失败",
                 MessageBoxButton.OK,MessageBoxImage.Warning);
         }
     }
@@ -1154,7 +1154,7 @@ public partial class ScriptEditorWindow : UserControl
         catch(Exception ex)
         {
             StatusText.Text=$"保存失败：{ex.Message}。当前内容仍在编辑器中。";
-            MessageBox.Show(Window.GetWindow(this),ex.Message,"无法保存剧本",MessageBoxButton.OK,
+            NoticeWindow.ShowMessage(Window.GetWindow(this),ex.Message,"无法保存剧本",MessageBoxButton.OK,
                 MessageBoxImage.Warning);
         }
         finally{_saveInProgress=false;}
@@ -1214,7 +1214,7 @@ public partial class ScriptEditorWindow : UserControl
         if(_dirty && (_savedSignature is null ||
            ComputeDraftSignature()!=_savedSignature))
         {
-            if(MessageBox.Show(Window.GetWindow(this),
+            if(NoticeWindow.ShowMessage(Window.GetWindow(this),
                 "批量备份只包含正式保存的剧本，不包含当前未保存的编辑内容。是否继续？",
                 "确认批量备份范围",MessageBoxButton.YesNo,
                 MessageBoxImage.Information)!=MessageBoxResult.Yes)return;
@@ -1290,7 +1290,7 @@ public partial class ScriptEditorWindow : UserControl
         catch(Exception ex)
         {
             StatusText.Text="完整备份失败："+ex.Message;
-            MessageBox.Show(Window.GetWindow(this),ex.Message,
+            NoticeWindow.ShowMessage(Window.GetWindow(this),ex.Message,
                 "无法创建完整备份",MessageBoxButton.OK,MessageBoxImage.Warning);
         }
         finally{_bundleBusy=false;}
@@ -1327,7 +1327,7 @@ public partial class ScriptEditorWindow : UserControl
                 :data.Scripts.Select(x=>x with{
                     ScriptId=null,Revision=0,TargetGroupId=""
                 }).ToArray();
-            var answer=MessageBox.Show(Window.GetWindow(this),
+            var answer=NoticeWindow.ShowMessage(Window.GetWindow(this),
                 $"备份包含 {resolved.Length} 个剧本、{data.ImportedImagePaths.Count} 张图片。"+
                 "\n所有发言账号备注均已在本机唯一匹配。"+
                 "\n剧本将作为新副本导入，群组需在本机选择，不会复制其他电脑的群组。确定导入？",
@@ -1369,7 +1369,7 @@ public partial class ScriptEditorWindow : UserControl
         {
             StatusText.Text=$"恢复失败：{ex.Message}。"+
                 $"已成功导入 {completed} 个剧本；可在剧本库查看，避免再次重复导入。";
-            MessageBox.Show(Window.GetWindow(this),StatusText.Text,
+            NoticeWindow.ShowMessage(Window.GetWindow(this),StatusText.Text,
                 "备份恢复未完全成功",MessageBoxButton.OK,MessageBoxImage.Warning);
         }
         finally
