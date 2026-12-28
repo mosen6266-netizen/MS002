@@ -142,13 +142,11 @@ public partial class LiveBatchWindow : UserControl
         GroupsGrid.ItemsSource=_groupsView;
         SelectedGroupTags.ItemsSource=_selectedTags;
         Loaded+=async(_,_)=>await LoadCatalogAsync();
-        SizeChanged+=(_,_)=> {
-            if(GroupsGrid is null)return;
-            var compact=ActualHeight<650;
-            GroupsGrid.RowHeight=compact?22:29;
-            // Never shrink the group labels below their text/padding height.
-            // The old 28/31px compact header clipped Chinese column names.
-            GroupsGrid.ColumnHeaderHeight=42;
+        // Derive the row size from the actual table, including the alert
+        // strip and DPI rounding, instead of assuming a particular window height.
+        GroupsGrid.SizeChanged+=(_,_)=>{
+            var available=GroupsGrid.ActualHeight-GroupsGrid.ColumnHeaderHeight-4;
+            GroupsGrid.RowHeight=Math.Clamp(Math.Floor(available/GroupsPerPage),22,56);
         };
         UpdateButtons();
     }
@@ -181,8 +179,8 @@ public partial class LiveBatchWindow : UserControl
             AccountsSummary.Text=$"共 {count} 个账号 · 正常 {healthy} 个"+
                 (offline>0?$" · 需处理 {offline} 个":" · 全部正常");
             AccountsSummary.Foreground=offline==0
-                ?System.Windows.Media.Brushes.LightGreen
-                :System.Windows.Media.Brushes.Gold;
+                ?(System.Windows.Media.Brush)FindResource("Positive")
+                :(System.Windows.Media.Brush)FindResource("Warning");
             // Preserve a selection made while the catalog was loading.
             var old=(ScriptBox.SelectedItem as ScriptEditorSummary)?.ScriptId;
             ScriptBox.ItemsSource=scripts;

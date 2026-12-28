@@ -494,7 +494,7 @@ public partial class ScriptEditorWindow : UserControl
             MinWidth=470,
             MinHeight=330,
             WindowStartupLocation=WindowStartupLocation.CenterOwner,
-            Background=System.Windows.Media.Brushes.White,
+            Style=(Style)FindResource("Dialog"),
             ResizeMode=ResizeMode.CanResize
         };
         var layout=new Grid{Margin=new Thickness(18)};
@@ -505,7 +505,7 @@ public partial class ScriptEditorWindow : UserControl
         {
             Text="选择要载入编辑区的历史版本（不会直接覆盖正式保存的数据）",
             TextWrapping=TextWrapping.Wrap,
-            Foreground=System.Windows.Media.Brushes.Black,
+            Foreground=(Brush)FindResource("TextSecondary"),
             Margin=new Thickness(0,0,0,12)
         };
         layout.Children.Add(instruction);
@@ -514,9 +514,7 @@ public partial class ScriptEditorWindow : UserControl
             ItemsSource=versions.Select(x=>
                 $"版本 {x.Revision}　 {x.Name}　 {DateTimeOffset.FromUnixTimeSeconds(x.SavedAt).ToLocalTime():yyyy-MM-dd HH:mm}").ToArray(),
             SelectedIndex=0,
-            FontSize=14,
-            Foreground=System.Windows.Media.Brushes.Black,
-            Background=System.Windows.Media.Brushes.White
+            FontSize=14
         };
         Grid.SetRow(list,1);
         layout.Children.Add(list);
@@ -528,7 +526,7 @@ public partial class ScriptEditorWindow : UserControl
         };
         var cancel=new Button{Content="取消",MinWidth=100,Padding=new Thickness(12,6,12,6),Margin=new Thickness(0,0,10,0)};
         cancel.Click+=(_,_)=>popup.DialogResult=false;
-        var accept=new Button{Content="载入选中版本",MinWidth=135,Padding=new Thickness(12,6,12,6)};
+        var accept=new Button{Style=(Style)FindResource("Primary"),Content="载入选中版本",MinWidth=135,Padding=new Thickness(12,6,12,6)};
         accept.Click+=(_,_)=>{if(list.SelectedIndex>=0)popup.DialogResult=true;};
         actions.Children.Add(cancel);
         actions.Children.Add(accept);

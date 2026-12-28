@@ -36,10 +36,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         // Let controls handle their own mouse wheel; the outer workspace does not scroll.
         SizeChanged+=(_,_)=>AdjustNavigationForViewport();
-        WorkspaceScroll.SizeChanged+=(_,_)=>
-        {
-            PageHost.Height=Math.Max(320,WorkspaceScroll.ActualHeight);
-        };
+        WorkspaceScroll.SizeChanged+=(_,_)=>FitWorkspace();
         Application.Current.MainWindow=this;
         SetRunningTaskBadge(null);
         NotificationsList.ItemsSource=_notifications;
@@ -85,20 +82,26 @@ public partial class MainWindow : Window
         // WPF sizes are device-independent pixels. At 125–200% scaling,
         // 215 DIP of navigation can unnecessarily crowd a laptop display.
         var compact=ActualWidth>0 && ActualWidth<1120;
-        var newWidth=compact?184:215;
+        var newWidth=compact?176:208;
         if(Math.Abs(NavigationColumn.Width.Value-newWidth)>0.1)
             NavigationColumn.Width=new GridLength(newWidth);
-        HomeNav.Content=compact?"⌂   首页":"⌂   首页 · 快速开始";
-        AccountNav.Content=compact?"◉   账号群组":"◉   账号与群组";
-        ScriptNav.Content="✎   剧本管理";
-        TaskNavLabel.Text=compact?"◷   当前任务":"◷   当前运行任务";
-        RecoveryNav.Content=compact?"⚠   恢复":"⚠   异常恢复";
-        HistoryNav.Content="◷   历史记录";
-        LicenseNav.Content=compact?"⚙   授权":"⚙   授权设置";
-        UpdateNav.Content="↻   检查更新";
-        // Keep an escape route for unusually small screens, rather than
-        // clipping content silently. Normal widths never gain a scrollbar.
-        WorkspaceScroll.HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled;
+    }
+
+    // Keep tables bounded for row virtualization. Only use the outer scroll
+    // bars if the work area cannot physically fit the smallest usable page.
+    void FitWorkspace()
+    {
+        const double minWidth=764, minHeight=466;
+        var width=WorkspaceScroll.ActualWidth;
+        var height=WorkspaceScroll.ActualHeight;
+        if(width<=0 || height<=0)return;
+        var horizontal=width<minWidth;
+        var vertical=height-(horizontal?SystemParameters.HorizontalScrollBarHeight:0)<minHeight;
+        horizontal=width-(vertical?SystemParameters.VerticalScrollBarWidth:0)<minWidth;
+        WorkspaceScroll.VerticalScrollBarVisibility=vertical?ScrollBarVisibility.Auto:ScrollBarVisibility.Disabled;
+        WorkspaceScroll.HorizontalScrollBarVisibility=horizontal?ScrollBarVisibility.Auto:ScrollBarVisibility.Disabled;
+        PageHost.Width=horizontal?minWidth:double.NaN;
+        PageHost.Height=Math.Max(minHeight,height-(horizontal?SystemParameters.HorizontalScrollBarHeight:0));
     }
 
     void GlobalWheel_PreviewMouseWheel(object sender,
@@ -191,38 +194,30 @@ public partial class MainWindow : Window
            old is ScriptEditorWindow editor &&
            !editor.CanLeave())return;
 
-        // All pages use one bounded viewport. Tables scroll their own rows,
-        // never the entire application, and horizontal page scroll is disabled.
-        WorkspaceScroll.VerticalScrollBarVisibility=ScrollBarVisibility.Disabled;
-        WorkspaceScroll.HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled;
-        PageHost.Height=Math.Max(320,WorkspaceScroll.ActualHeight);
+        FitWorkspace();
         PageHost.Content=GetPage(key);
         _currentPage=key;
+        UpdatePageHeading(key);
+    }
+
+    internal void UpdatePageHeading(string key)
+    {
         var (heading,subtitle)=key switch
         {
-            "home"=>("首页 · 快速开始",
-                "左侧选择群组，右侧选择剧本；每页十个群组，不用上下滚动。"),
-            "accounts"=>("账号与群组",
-                "管理账号备注、可用状态与 Signal 群组，不再打开新窗口。"),
-            "scripts"=>("剧本管理",
-                "编辑消息、图片、发送间隔和提醒；修改保存在本地。"),
-            "tasks"=>("当前运行任务",
-                "每个群组任务单独查看、暂停、手动继续或停止。角标只计算正在运行的任务。"),
-            "history"=>("历史记录","查看已结束任务及其每条消息的发送结果。"),
-            "recovery"=>("异常恢复",
-                "核对真实发送回执、暂停异常任务，避免未知结果被重复发送。"),
-            "license"=>("卡密与授权",
-                "激活或核验现有卡密；本机资料继续保存在用户目录。"),
-            "update"=>("检查更新",
-                "自动查找 GitHub 最新成功构建，并提供官方安装包下载入口。"),
+            "home"=>("调度首页","选择群组和剧本，核对发送范围后启动任务。每个群的进度单独保存。"),
+            "accounts"=>("账号与群组","维护账号备注、登录状态和常用群组。设置保存在这台电脑上。"),
+            "scripts"=>("剧本管理","在列表中选择消息，编辑正文、图片、发送账号和时间。"),
+            "tasks"=>("运行任务","按群组查看进度和处理异常。侧栏数字只统计正在运行的任务。"),
+            "history"=>("历史记录","查询已完成、已停止或失败的任务，选择一条记录查看发送明细。"),
+            "recovery"=>("异常恢复","请先在 Signal 中核对结果未明的消息。系统不会自动重发。"),
+            "license"=>("卡密与授权","查看授权有效期，激活卡密或重新联网验证。"),
+            "update"=>("检查更新","比较本机版本和 GitHub 上已通过验证的最新构建。"),
             _=>("Signal 调度台","")
         };
         PageTitle.Text=heading;
         PageSubtitle.Text=subtitle;
         foreach(var b in new[]{HomeNav,AccountNav,ScriptNav,TaskNav,RecoveryNav,HistoryNav,LicenseNav,UpdateNav})
-            b.Background=Equals(b.Tag,key)
-                ?new SolidColorBrush(Color.FromRgb(34,73,111))
-                :Brushes.Transparent;
+            System.Windows.Controls.Primitives.Selector.SetIsSelected(b,Equals(b.Tag,key));
     }
 
     // Visible independent task badge. A failed IPC read is unknown, never
@@ -233,7 +228,7 @@ public partial class MainWindow : Window
         TaskNavBadge.Background=new SolidColorBrush(
             running is null?Color.FromRgb(133,91,40):
             running>0?Color.FromRgb(16,123,87):
-            Color.FromRgb(62,83,104));
+            Color.FromRgb(68,71,78));
         TaskNav.ToolTip=running is null
             ?"后台任务状态未能确认，请打开当前运行任务页刷新"
             :$"当前正在运行 {running.Value} 个群组任务（暂停、结束任务不计入）";
@@ -341,13 +336,13 @@ public partial class MainWindow : Window
                 throw new IOException("后台没有响应。");
             var snapshot=Unwrap<DashboardSnapshot>(raw);
             EngineBadge.Text="● 后台引擎已连接";
-            EngineBadge.Foreground=Brushes.LightGreen;
+            EngineBadge.Foreground=(Brush)FindResource("Positive");
             _ipcHealth.DashboardSucceeded(DateTimeOffset.UtcNow);
 
             var healthy=string.Equals(snapshot.SignalState,"healthy",
                 StringComparison.OrdinalIgnoreCase);
             SignalStatusText.Text="Signal："+(healthy?"正常":snapshot.SignalState);
-            SignalStatusText.Foreground=healthy?Brushes.LightGreen:Brushes.Gold;
+            SignalStatusText.Foreground=healthy?(Brush)FindResource("Positive"):(Brush)FindResource("Warning");
             ScanButton.IsEnabled=healthy;
             AccountsCountText.Text=$"账号 {snapshot.LiveSignalAccounts} 在线 · 群 {snapshot.Groups} · 剧本 {snapshot.Scripts}";
             RuntimeVersionText.Text="signal-cli "+snapshot.SignalCliVersion;
@@ -393,15 +388,16 @@ public partial class MainWindow : Window
             if(heartbeatReachable)
             {
                 EngineBadge.Text="● 后台在线 · 状态同步延迟";
-                EngineBadge.Foreground=Brushes.Gold;
+                EngineBadge.Foreground=(Brush)FindResource("Warning");
                 BottomStatusText.Text="状态查询暂时繁忙，将自动重试；不代表 Signal 发送失败。";
             }
             else
             {
                 EngineBadge.Text="● 后台连接待确认";
-                EngineBadge.Foreground=Brushes.Gold;
+                EngineBadge.Foreground=(Brush)FindResource("Warning");
                 ScanButton.IsEnabled=false;
                 SignalStatusText.Text="Signal 状态暂时无法核实";
+                SignalStatusText.Foreground=(Brush)FindResource("Warning");
                 BottomStatusText.Text="后台心跳未响应，正在继续检查连接。";
                 if(confirmedOutage)
                 {

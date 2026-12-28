@@ -5,66 +5,64 @@
  Title="Signal 调度台" Icon="pack://application:,,,/signal-brand.png" Width="1500" Height="950" MinWidth="1050" MinHeight="700"
  WindowStartupLocation="CenterScreen" Closing="MainWindow_Closing"
  WindowStyle="None" ResizeMode="CanResize"
- Background="#091523" Foreground="#EAF2FF">
+ Style="{StaticResource Dialog}">
  <shell:WindowChrome.WindowChrome>
   <shell:WindowChrome CaptionHeight="44" ResizeBorderThickness="7"
    GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
  </shell:WindowChrome.WindowChrome>
  <Window.Resources>
-  <SolidColorBrush x:Key="PanelBackground" Color="#10243A"/>
-  <Style TargetType="Button" BasedOn="{StaticResource ReadableButtonBase}">
-   <Setter Property="Background" Value="#19364F"/>
-   <Setter Property="Foreground" Value="White"/>
-   <Setter Property="BorderBrush" Value="#365571"/>
-   <Setter Property="Padding" Value="12,9"/>
-   <Setter Property="Cursor" Value="Hand"/>
-   <Style.Triggers>
-    <Trigger Property="IsKeyboardFocusWithin" Value="True">
-     <Setter Property="BorderBrush" Value="#7DC9FF"/>
-    </Trigger>
-    <Trigger Property="IsEnabled" Value="False">
-     <Setter Property="Cursor" Value="Arrow"/>
-    </Trigger>
-   </Style.Triggers>
+  <Style x:Key="NavSection" TargetType="TextBlock" BasedOn="{StaticResource Caption}">
+   <Setter Property="FontSize" Value="11"/>
+   <Setter Property="Foreground" Value="#969AA4"/>
   </Style>
-  <Style x:Key="NavButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-   <Setter Property="Margin" Value="0,0,0,7"/>
-   <Setter Property="HorizontalContentAlignment" Value="Left"/>
+  <Style x:Key="NavIcon" TargetType="Path" BasedOn="{StaticResource Icon}">
+   <Setter Property="Width" Value="17"/>
+   <Setter Property="Height" Value="17"/>
+   <Setter Property="Margin" Value="0,0,12,0"/>
+  </Style>
+  <Style x:Key="NavButton" TargetType="Button" BasedOn="{StaticResource ReadableButtonBase}">
+   <Setter Property="Height" Value="40"/>
+   <Setter Property="Margin" Value="0,0,3,3"/>
    <Setter Property="FontSize" Value="14"/>
-   <Setter Property="Padding" Value="16,13"/>
    <Setter Property="Background" Value="Transparent"/>
-   <Setter Property="BorderThickness" Value="0"/>
-   <!-- Avoid Windows' light-blue native Button hover which makes the
-        white navigation text unreadable on dark application surfaces. -->
+   <Setter Property="Foreground" Value="{StaticResource TextSecondary}"/>
    <Setter Property="Template">
     <Setter.Value>
      <ControlTemplate TargetType="Button">
       <Border x:Name="NavSurface" Background="{TemplateBinding Background}"
-       CornerRadius="5" BorderThickness="0"
-       Padding="{TemplateBinding Padding}">
-       <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-        VerticalAlignment="Center" RecognizesAccessKey="True"/>
+       BorderBrush="Transparent" CornerRadius="8" BorderThickness="1">
+       <Grid>
+        <Border x:Name="ActiveMark" Width="3" Height="16" HorizontalAlignment="Left"
+         CornerRadius="1.5" Background="{StaticResource TextPrimary}" Visibility="Collapsed"/>
+        <ContentPresenter Margin="12,0,9,0" VerticalAlignment="Center" HorizontalAlignment="Stretch"
+         TextElement.Foreground="{TemplateBinding Foreground}"/>
+       </Grid>
       </Border>
       <ControlTemplate.Triggers>
        <Trigger Property="IsMouseOver" Value="True">
-        <Setter TargetName="NavSurface" Property="Background" Value="#245579"/>
+        <Setter TargetName="NavSurface" Property="Background" Value="{StaticResource SurfaceAlt}"/>
+        <Setter Property="Foreground" Value="White"/>
+       </Trigger>
+       <Trigger Property="Selector.IsSelected" Value="True">
+        <Setter TargetName="ActiveMark" Property="Visibility" Value="Visible"/>
+        <Setter TargetName="NavSurface" Property="Background" Value="{StaticResource Hover}"/>
+        <Setter Property="Foreground" Value="White"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
        </Trigger>
        <Trigger Property="IsPressed" Value="True">
-        <Setter TargetName="NavSurface" Property="Background" Value="#174466"/>
+        <Setter TargetName="NavSurface" Property="Background" Value="{StaticResource Selection}"/>
        </Trigger>
        <Trigger Property="IsKeyboardFocusWithin" Value="True">
-        <Setter TargetName="NavSurface" Property="BorderBrush" Value="#7DC9FF"/>
-        <Setter TargetName="NavSurface" Property="BorderThickness" Value="1"/>
+        <Setter TargetName="NavSurface" Property="BorderBrush" Value="{StaticResource Focus}"/>
        </Trigger>
       </ControlTemplate.Triggers>
      </ControlTemplate>
     </Setter.Value>
    </Setter>
   </Style>
-   <!-- Dedicated caption visuals keep hover/focus visible on custom WindowChrome. -->
    <Style x:Key="TitleBarButton" TargetType="Button" BasedOn="{StaticResource ReadableButtonBase}">
     <Setter Property="Background" Value="Transparent"/>
-    <Setter Property="Foreground" Value="#E8F2FC"/>
+    <Setter Property="Foreground" Value="#DADCE1"/>
     <Setter Property="BorderThickness" Value="0"/>
     <Setter Property="Padding" Value="0"/>
     <Setter Property="MinHeight" Value="0"/>
@@ -78,10 +76,10 @@
        </Border>
        <ControlTemplate.Triggers>
         <Trigger Property="IsMouseOver" Value="True">
-         <Setter TargetName="CaptionFace" Property="Background" Value="#39546B"/>
+         <Setter TargetName="CaptionFace" Property="Background" Value="#313236"/>
         </Trigger>
         <Trigger Property="IsPressed" Value="True">
-         <Setter TargetName="CaptionFace" Property="Background" Value="#52748D"/>
+         <Setter TargetName="CaptionFace" Property="Background" Value="#484B51"/>
         </Trigger>
         <MultiTrigger>
          <MultiTrigger.Conditions>
@@ -98,7 +96,7 @@
          <Setter TargetName="CaptionFace" Property="Background" Value="#92252D"/>
         </MultiTrigger>
         <Trigger Property="IsKeyboardFocusWithin" Value="True">
-         <Setter TargetName="CaptionFace" Property="BorderBrush" Value="#93D9FF"/>
+         <Setter TargetName="CaptionFace" Property="BorderBrush" Value="#B4C9FF"/>
          <Setter TargetName="CaptionFace" Property="BorderThickness" Value="1"/>
         </Trigger>
        </ControlTemplate.Triggers>
@@ -107,31 +105,22 @@
     </Setter>
    </Style>
  </Window.Resources>
- <Grid>
-  <Grid.RowDefinitions>
-   <RowDefinition Height="44"/>
-   <RowDefinition Height="*"/>
-  </Grid.RowDefinitions>
-  <Grid.ColumnDefinitions>
-   <ColumnDefinition x:Name="NavigationColumn" Width="215"/>
-   <ColumnDefinition Width="*"/>
-  </Grid.ColumnDefinitions>
-
-  <Border Grid.Row="0" Grid.ColumnSpan="2" Background="#101D30"
-   BorderBrush="#2C4864" BorderThickness="0,0,0,1">
+ <Grid Background="{StaticResource CanvasBrush}">
+  <Grid.RowDefinitions><RowDefinition Height="44"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+  <Grid.ColumnDefinitions><ColumnDefinition x:Name="NavigationColumn" Width="208"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+  <Border Grid.ColumnSpan="2" Background="{StaticResource Sidebar}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
    <Grid>
     <Grid.ColumnDefinitions>
-     <ColumnDefinition Width="*"/>
-     <ColumnDefinition Width="46"/><ColumnDefinition Width="46"/>
-     <ColumnDefinition Width="50"/>
+     <ColumnDefinition Width="*"/><ColumnDefinition Width="46"/>
+     <ColumnDefinition Width="46"/><ColumnDefinition Width="50"/>
     </Grid.ColumnDefinitions>
     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="18,0">
-     <Image Source="pack://application:,,,/signal-brand.png"
-      Width="22" Height="22" Margin="0,0,11,0"/>
-     <TextBlock Text="Signal 调度台" Foreground="#EAF4FD"
-      FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
-     <TextBlock Text="  /  MS002" Foreground="#7196B4"
-      FontSize="12" VerticalAlignment="Center"/>
+     <Image Source="pack://application:,,,/signal-brand.png" Width="26" Height="26" RenderOptions.BitmapScalingMode="HighQuality"/>
+     <TextBlock Text="Signal 调度台" FontSize="15" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"/>
+     <Border Background="{StaticResource Hover}" CornerRadius="4" Padding="7,2" Margin="12,0,0,0" VerticalAlignment="Center">
+      <TextBlock Text="V9.1.0" FontSize="11" Foreground="{StaticResource TextSecondary}"/>
+     </Border>
+     <TextBlock Text="MS002" FontSize="11" Foreground="{StaticResource Muted}" Margin="12,0" VerticalAlignment="Center"/>
     </StackPanel>
     <Button Grid.Column="1" Content="─" ToolTip="最小化" Click="Minimize_Click"
      shell:WindowChrome.IsHitTestVisibleInChrome="True"
@@ -146,164 +135,152 @@
      Style="{StaticResource TitleBarButton}" Tag="close" FontSize="20"/>
    </Grid>
   </Border>
-
-  <Border Grid.Row="1" Grid.Column="0" Background="#081523"
-   BorderBrush="#20354F" BorderThickness="0,0,1,0">
-   <Grid Margin="16,22">
-    <Grid.RowDefinitions>
-     <RowDefinition Height="Auto"/>
-     <RowDefinition Height="22"/>
-     <RowDefinition Height="Auto"/>
-     <RowDefinition Height="*"/>
-     <RowDefinition Height="Auto"/>
-    </Grid.RowDefinitions>
-    <StackPanel>
-     <TextBlock Text="Signal 调度台" FontSize="22" FontWeight="Bold"/>
-     <TextBlock Text="V9.0.7" Foreground="#8EACC8" Margin="0,7,0,0"/>
-     <TextBlock Text="桌面消息管理" Foreground="#7390AC" Margin="0,4,0,0"/>
-    </StackPanel>
-    <StackPanel Grid.Row="2">
-     <Button x:Name="HomeNav" Content="⌂   首页 · 快速开始" Tag="home"
-       Style="{StaticResource NavButton}" Click="Nav_Click"/>
-     <Button x:Name="AccountNav" Content="◉   账号与群组" Tag="accounts"
-       Style="{StaticResource NavButton}" Click="Nav_Click"/>
-     <Button x:Name="ScriptNav" Content="✎   剧本管理" Tag="scripts"
-       Style="{StaticResource NavButton}" Click="Nav_Click"/>
-     <Button x:Name="TaskNav" Tag="tasks"
-       Style="{StaticResource NavButton}" Click="Nav_Click"
-       ToolTip="查看所有群组任务，角标只统计正在运行的群任务">
-      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-       <TextBlock x:Name="TaskNavLabel" Text="◷   当前运行任务"
-        Foreground="#F1F7FF" VerticalAlignment="Center"/>
-       <Border x:Name="TaskNavBadge" Background="#187A62"
-        CornerRadius="12" MinWidth="27" MinHeight="23"
-        Padding="6,2" Margin="8,0,0,0"
-        VerticalAlignment="Center" HorizontalAlignment="Center">
-        <TextBlock x:Name="TaskNavBadgeCount" Text="0"
-         Foreground="White" FontWeight="Bold" FontSize="12"
-         HorizontalAlignment="Center" VerticalAlignment="Center"/>
-       </Border>
-      </StackPanel>
-     </Button>
-     <Button x:Name="RecoveryNav" Content="⚠   异常恢复" Tag="recovery"
-       Style="{StaticResource NavButton}" Click="Nav_Click"/>
-     <Button x:Name="HistoryNav" Content="◷   历史记录" Tag="history"
-       Style="{StaticResource NavButton}" Click="Nav_Click"/>
-     <Button x:Name="LicenseNav" Content="⚙   授权设置" Tag="license"
-       Style="{StaticResource NavButton}" Click="Nav_Click"/>
-     <Button x:Name="UpdateNav" Content="↻   检查更新" Tag="update"
-       Style="{StaticResource NavButton}" Click="Nav_Click"/>
-    </StackPanel>
-    <Border Grid.Row="4" Background="#10273C" CornerRadius="8" Padding="12">
+  <Border Grid.Row="1" Background="{StaticResource Sidebar}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
+   <Grid Margin="12,14,9,12">
+    <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
      <StackPanel>
-      <TextBlock x:Name="EngineBadge" Text="● 后台连接中"
-       Foreground="#E8C16A" FontWeight="SemiBold" TextWrapping="Wrap"/>
-      <TextBlock x:Name="SignalStatusText" Text="Signal 检查中…"
-       Foreground="#A5C3DD" Margin="0,7,0,0" TextWrapping="Wrap"/>
-      <TextBlock x:Name="AccountsCountText" Text="账号检查中"
-       Margin="0,7,0,0" Foreground="#A5C3DD" TextWrapping="Wrap"/>
-      <TextBlock x:Name="MigrationBadge" Text="读取本地数据中"
-       Margin="0,9,0,0" Foreground="#8EAAC5" FontSize="11" TextWrapping="Wrap"/>
-      <Button x:Name="ExportDiagnosticButton" Content="导出脱敏诊断报告"
-       Click="ExportDiagnostic_Click" Margin="0,13,0,0"
-       Padding="10,8" Background="#244560"
-       ToolTip="只导出连接状态、数量、时间等安全统计；不含手机号、群名、消息正文、密钥或原始日志"/>
+      <TextBlock Style="{StaticResource NavSection}" Text="工作区" Margin="12,3,0,7"/>
+      <Button x:Name="HomeNav" Tag="home" Click="Nav_Click" AutomationProperties.Name="调度首页" Style="{StaticResource NavButton}">
+       <DockPanel>
+        <Path DockPanel.Dock="Left" Style="{StaticResource NavIcon}" Data="M3 10 L12 2 L21 10 V21 H15 V14 H9 V21 H3 Z"/>
+        <TextBlock Text="调度首页" VerticalAlignment="Center"/>
+       </DockPanel>
+      </Button>
+      <Button x:Name="AccountNav" Tag="accounts" Click="Nav_Click" AutomationProperties.Name="账号与群组" Style="{StaticResource NavButton}">
+       <DockPanel>
+        <Path DockPanel.Dock="Left" Style="{StaticResource NavIcon}" Data="{StaticResource GroupIcon}"/>
+        <TextBlock Text="账号与群组" VerticalAlignment="Center"/>
+       </DockPanel>
+      </Button>
+      <Button x:Name="ScriptNav" Tag="scripts" Click="Nav_Click" AutomationProperties.Name="剧本管理" Style="{StaticResource NavButton}">
+       <DockPanel>
+        <Path DockPanel.Dock="Left" Style="{StaticResource NavIcon}" Data="{StaticResource ScriptIcon}"/>
+        <TextBlock Text="剧本管理" VerticalAlignment="Center"/>
+       </DockPanel>
+      </Button>
+      <Button x:Name="TaskNav" Tag="tasks" Click="Nav_Click" AutomationProperties.Name="运行任务" Style="{StaticResource NavButton}">
+       <DockPanel>
+        <Path DockPanel.Dock="Left" Style="{StaticResource NavIcon}" Data="M1 12 H6 L10 3 L14 21 L18 12 H23"/>
+        <Border x:Name="TaskNavBadge" DockPanel.Dock="Right" Background="{StaticResource Selection}"
+         CornerRadius="10" MinWidth="23" Height="20" Padding="6,0" VerticalAlignment="Center">
+         <TextBlock x:Name="TaskNavBadgeCount" Text="0" Foreground="White" FontWeight="SemiBold"
+          FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+        <TextBlock x:Name="TaskNavLabel" Text="运行任务" VerticalAlignment="Center"/>
+       </DockPanel>
+      </Button>
+      <TextBlock Style="{StaticResource NavSection}" Text="记录与恢复" Margin="12,14,0,7"/>
+      <Button x:Name="RecoveryNav" Tag="recovery" Click="Nav_Click" AutomationProperties.Name="异常恢复" Style="{StaticResource NavButton}">
+       <DockPanel>
+        <Path DockPanel.Dock="Left" Style="{StaticResource NavIcon}" Data="M12 2 L23 21 H1 Z M12 9 V14 M12 17 V17.5"/>
+        <TextBlock Text="异常恢复" VerticalAlignment="Center"/>
+       </DockPanel>
+      </Button>
+      <Button x:Name="HistoryNav" Tag="history" Click="Nav_Click" AutomationProperties.Name="历史记录" Style="{StaticResource NavButton}">
+       <DockPanel>
+        <Path DockPanel.Dock="Left" Style="{StaticResource NavIcon}" Data="M3 10 A9 9 0 1 1 4 17 M3 3 V10 H10 M12 7 V12 L16 15"/>
+        <TextBlock Text="历史记录" VerticalAlignment="Center"/>
+       </DockPanel>
+      </Button>
+      <TextBlock Style="{StaticResource NavSection}" Text="系统" Margin="12,14,0,7"/>
+      <Button x:Name="LicenseNav" Tag="license" Click="Nav_Click" AutomationProperties.Name="授权设置" Style="{StaticResource NavButton}">
+       <DockPanel>
+        <Path DockPanel.Dock="Left" Style="{StaticResource NavIcon}" Data="{StaticResource KeyIcon}"/>
+        <TextBlock Text="授权设置" VerticalAlignment="Center"/>
+       </DockPanel>
+      </Button>
+      <Button x:Name="UpdateNav" Tag="update" Click="Nav_Click" AutomationProperties.Name="检查更新" Style="{StaticResource NavButton}">
+       <DockPanel>
+        <Path DockPanel.Dock="Left" Style="{StaticResource NavIcon}" Data="{StaticResource UpdateIcon}"/>
+        <TextBlock Text="检查更新" VerticalAlignment="Center"/>
+       </DockPanel>
+      </Button>
+     </StackPanel>
+    </ScrollViewer>
+    <Border Grid.Row="1" Margin="0,8,3,0" Background="{StaticResource Surface}"
+     BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="10" Padding="11">
+     <StackPanel>
+      <TextBlock x:Name="EngineBadge" Text="● 后台连接中" Foreground="{StaticResource Warning}"
+       FontWeight="SemiBold" TextWrapping="Wrap"/>
+      <TextBlock x:Name="SignalStatusText" Text="Signal 检查中…" Style="{StaticResource Caption}" Margin="0,5,0,0" TextWrapping="Wrap"/>
+      <TextBlock x:Name="AccountsCountText" Text="账号检查中" Style="{StaticResource Caption}" Margin="0,5,0,0" TextWrapping="Wrap"/>
+      <TextBlock x:Name="MigrationBadge" Text="读取本地数据中" Style="{StaticResource Caption}" Margin="0,5,0,0" TextWrapping="Wrap"/>
+      <Button x:Name="ExportDiagnosticButton" Content="导出脱敏诊断报告" Click="ExportDiagnostic_Click"
+       Margin="0,10,0,0" Padding="5,4" MinHeight="30" FontSize="12"
+       ToolTip="仅含状态、数量与时间等统计信息，不含手机号、群名、消息正文、密钥或原始日志"/>
      </StackPanel>
     </Border>
    </Grid>
   </Border>
-
-  <Grid Grid.Row="1" Grid.Column="1" Background="#0A1828">
+  <Grid Grid.Row="1" Grid.Column="1">
    <Grid.RowDefinitions>
-    <RowDefinition Height="Auto"/>
-    <RowDefinition Height="Auto"/>
-    <RowDefinition Height="*"/>
-    <RowDefinition Height="Auto"/>
+    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+    <RowDefinition Height="*"/><RowDefinition Height="Auto"/>
    </Grid.RowDefinitions>
-   <Border Background="#0D2135" BorderBrush="#263F56"
-    BorderThickness="0,0,0,1" Padding="22,15">
-    <Grid>
-     <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="*"/>
-      <ColumnDefinition Width="Auto"/>
-     </Grid.ColumnDefinitions>
-     <StackPanel>
-      <TextBlock x:Name="PageTitle" Text="首页 · 直接开始" FontSize="23"
-        FontWeight="Bold"/>
-      <TextBlock x:Name="PageSubtitle"
-       Text="选择剧本、勾选群组，确认后直接启动。每个群的状态单独保存。"
-       FontSize="12" Foreground="#AAC4DC" Margin="0,5,0,0"
-       TextWrapping="Wrap"/>
-     </StackPanel>
-     <StackPanel Grid.Column="1" Orientation="Horizontal"
-       VerticalAlignment="Center">
-      <Button x:Name="ScanButton" Content="+ 扫码登录"
-       Background="#0F7954" IsEnabled="False"
-       Click="LinkAccount_Click" Margin="0,0,9,0"/>
-      <Button Content="刷新" Click="RefreshButton_Click" Padding="16,10"/>
-     </StackPanel>
-    </Grid>
-   </Border>
-
-   <Border x:Name="AlertStrip" Grid.Row="1" Visibility="Collapsed"
-     Background="#403123" BorderBrush="#986638" BorderThickness="0,0,0,1"
-     Padding="18,8">
+   <Grid Margin="20,14,20,12">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+    <StackPanel Margin="0,0,10,0">
+     <TextBlock x:Name="PageTitle" Text="调度首页" FontSize="23" FontWeight="SemiBold"/>
+     <TextBlock x:Name="PageSubtitle" Text="选择群组和剧本，核对发送范围后启动任务。"
+      Style="{StaticResource Caption}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+    </StackPanel>
+    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+     <Button Click="RefreshButton_Click" Style="{StaticResource Quiet}" Margin="0,0,10,0" AutomationProperties.Name="刷新状态">
+      <StackPanel Orientation="Horizontal">
+       <Path Style="{StaticResource Icon}" Data="{StaticResource RefreshIcon}" Width="14" Height="14"/>
+       <TextBlock Text="刷新状态"/>
+      </StackPanel>
+     </Button>
+     <Button x:Name="ScanButton" IsEnabled="False" Click="LinkAccount_Click" AutomationProperties.Name="扫码登录">
+      <StackPanel Orientation="Horizontal">
+       <Path Style="{StaticResource Icon}" Data="M2 8 V2 H8 V8 Z M14 2 H20 V8 H14 Z M2 14 H8 V20 H2 Z M14 14 H17 V17 H20 V20 M14 19 V20 M20 13 V14"/>
+       <TextBlock Text="扫码登录"/>
+      </StackPanel>
+     </Button>
+    </StackPanel>
+   </Grid>
+   <Border x:Name="AlertStrip" Grid.Row="1" Visibility="Collapsed" Margin="20,0,20,8"
+    Background="{StaticResource WarningFill}" CornerRadius="8" Padding="13,4">
     <DockPanel>
-     <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
-      <TextBlock Text="● " Foreground="#FFCC83"/>
-      <TextBlock x:Name="AlertSummaryText" Text="有未查看的任务提醒"
-       Foreground="#FFE2B8" TextTrimming="CharacterEllipsis"/>
-     </StackPanel>
-     <Button DockPanel.Dock="Right" HorizontalAlignment="Right"
-      Content="查看 / 收起提醒" Background="#59432C" Padding="10,4"
-      Click="ToggleAlerts_Click"/>
+     <Button DockPanel.Dock="Right" Content="查看 / 收起提醒" Background="Transparent"
+      Foreground="{StaticResource Warning}" BorderBrush="#79603A" Padding="9,3" MinHeight="28" Click="ToggleAlerts_Click"/>
+     <TextBlock x:Name="AlertSummaryText" Text="有未查看的任务提醒" VerticalAlignment="Center"
+      Foreground="{StaticResource Warning}" TextTrimming="CharacterEllipsis"/>
     </DockPanel>
    </Border>
-
    <Grid Grid.Row="2">
-    <ScrollViewer x:Name="WorkspaceScroll"
-      VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled"
-      CanContentScroll="False" Background="#091827" PanningMode="VerticalOnly"
-      Focusable="False">
-     <ContentControl x:Name="PageHost" HorizontalContentAlignment="Stretch"
-      VerticalContentAlignment="Stretch"/>
+    <ScrollViewer x:Name="WorkspaceScroll" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled"
+     CanContentScroll="False" PanningMode="VerticalOnly" Focusable="False">
+     <ContentControl x:Name="PageHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
     </ScrollViewer>
-    <Border x:Name="AlertPanel" Visibility="Collapsed" Panel.ZIndex="6"
-      Background="#10273C" BorderBrush="#B17D48" BorderThickness="1"
-      CornerRadius="8" Width="470" MaxWidth="470"
-      HorizontalAlignment="Right" VerticalAlignment="Top"
-      Margin="12" Padding="16">
+    <Border x:Name="AlertPanel" Visibility="Collapsed" Panel.ZIndex="6" Style="{StaticResource Panel}"
+     BorderBrush="#79603A" Width="470" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="12,0,20,12">
      <Grid>
       <Grid.RowDefinitions>
-       <RowDefinition Height="Auto"/>
-       <RowDefinition Height="12"/>
-       <RowDefinition Height="*" MaxHeight="385"/>
-       <RowDefinition Height="Auto"/>
+       <RowDefinition Height="Auto"/><RowDefinition Height="*" MaxHeight="385"/><RowDefinition Height="Auto"/>
       </Grid.RowDefinitions>
-      <DockPanel>
-       <TextBlock Text="通知与异常" FontSize="17" FontWeight="SemiBold"/>
-       <Button DockPanel.Dock="Right" Content="关闭"
-        Click="ToggleAlerts_Click" Padding="8,3"/>
+      <DockPanel Margin="0,0,0,10">
+       <Button DockPanel.Dock="Right" Content="关闭" Click="ToggleAlerts_Click" Style="{StaticResource Quiet}"/>
+       <TextBlock Text="通知与异常" Style="{StaticResource Section}"/>
       </DockPanel>
-      <ListBox x:Name="NotificationsList" Grid.Row="2"
-       Background="#10273C" Foreground="#EFD8BD"
-       BorderThickness="0" FontSize="12"/>
-      <Button Grid.Row="3" Content="清空当前提示" Click="ClearAlerts_Click"
-       Margin="0,12,0,0" Padding="10,7"/>
+      <ListBox x:Name="NotificationsList" Grid.Row="1" BorderThickness="0" FontSize="13" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+       <ListBox.ItemTemplate><DataTemplate>
+        <TextBlock Text="{Binding}" TextWrapping="Wrap" LineHeight="21"/>
+       </DataTemplate></ListBox.ItemTemplate>
+      </ListBox>
+      <Button Grid.Row="2" Content="清空当前提示" Click="ClearAlerts_Click" Margin="0,12,0,0"/>
      </Grid>
     </Border>
    </Grid>
-
-   <Border Grid.Row="3" BorderBrush="#223B53" BorderThickness="0,1,0,0"
-    Background="#0D2135" Padding="18,8">
-    <Grid>
-     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-     <TextBlock x:Name="BottomStatusText"
-      Text="准备就绪" FontSize="12" Foreground="#AFC7DF"
-      TextWrapping="Wrap" TextTrimming="CharacterEllipsis"/>
-     <TextBlock x:Name="RuntimeVersionText" Grid.Column="1"
-      Text="Signal 运行环境检查中" FontSize="11" Foreground="#809EBB"/>
-    </Grid>
+   <Border Grid.Row="3" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0"
+    Background="{StaticResource Sidebar}" Padding="20,7">
+    <DockPanel>
+     <TextBlock x:Name="RuntimeVersionText" DockPanel.Dock="Right" Text="Signal 运行环境检查中"
+      Style="{StaticResource Caption}" Margin="12,0,0,0"/>
+     <TextBlock x:Name="BottomStatusText" Text="准备就绪" Style="{StaticResource Caption}"
+      TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
+    </DockPanel>
    </Border>
   </Grid>
  </Grid>

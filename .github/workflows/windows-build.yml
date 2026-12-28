@@ -58,7 +58,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $info = @{
-            version = '9.0.7'
+            version = '9.1.0'
             build = [int]${{ github.run_number }}
             sourceSha = '${{ github.sha }}'
           } | ConvertTo-Json -Compress
@@ -88,6 +88,8 @@ jobs:
           }
 
       - name: WPF table column layout smoke test
+        env:
+          MS002_UI_PREVIEWS: ${{ github.event_name == 'pull_request' && '1' || '0' }}
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
@@ -109,6 +111,14 @@ jobs:
               Select-Object -First 4 -ExpandProperty Message | Out-String | Write-Host
             throw "WPF layout smoke failed; see process exit code and layout diagnostics above"
           }
+
+      - name: Upload WPF previews with synthetic data
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: SignalScheduler-UI
+          path: ${{ runner.temp }}/ms002-ui-previews/*.png
+          if-no-files-found: error
 
       - name: Bundle pinned Java 25 and signal-cli
         shell: powershell
@@ -622,7 +632,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $version = '9.0.7'
+          $version = '9.1.0'
           $tag = "v$version"
           $installer = "artifacts/installer/SignalScheduler_Setup_V$version.exe"
           if (-not (Test-Path -LiteralPath $installer)) { throw "Verified installer missing" }
@@ -630,7 +640,7 @@ jobs:
           if ($LASTEXITCODE -eq 0) {
             throw "Release $tag already exists; bump version before publishing another build."
           }
-          & gh release create $tag $installer "artifacts/installer/SHA256.txt" --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "Signal Auto Scheduler $version (Windows x64)" --notes "MS002 V9.0.7 正式版（Windows 10/11 x64 完全离线安装包）。实现同备注 Signal 账号智能群匹配：一个剧本角色可对应多个同备注账号，按每个目标群的在线、启用及已入群账号选择实际发送者；旧剧本中指定的同备注账号可自动匹配其他在群成员。启动前检查与正式任务一致；启动后冻结真实账号，避免半途自动改号。保留旧账号、卡密、剧本、任务和覆盖安装方式。"
+          & gh release create $tag $installer "artifacts/installer/SHA256.txt" --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "Signal Auto Scheduler $version (Windows x64)" --notes "MS002 V9.1.0 正式版（Windows 10/11 x64 完全离线安装包）。更新桌面界面、群组选择预览、剧本编辑区和任务状态展示。保留原有账号、授权、发送与恢复机制。请在升级前安全停止正在运行的任务。"
           if ($LASTEXITCODE -ne 0) { throw "Release upload failed; do not publish update manifest" }
 
       # Publish only after the installer was built, installed, smoke-tested,
@@ -650,7 +660,7 @@ jobs:
           $hash = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($hash -notmatch '^[0-9a-f]{64}$') { throw "Invalid installer hash" }
           $manifest = @{
-            version = '9.0.7'
+            version = '9.1.0'
             build = [int]$env:GITHUB_RUN_NUMBER
             runId = [long]$env:GITHUB_RUN_ID
             sourceSha = $env:GITHUB_SHA
