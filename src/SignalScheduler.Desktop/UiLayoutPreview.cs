@@ -129,7 +129,7 @@ internal static class UiLayoutPreview
                     throw new InvalidOperationException($"{key}: primary content clipped at {w}x{h}.");
                 if(key=="home" && table is not null && table.ActualHeight+1<table.RowHeight*10+table.ColumnHeaderHeight)
                     throw new InvalidOperationException($"Group page does not fit at {w}x{h}.");
-                if(key=="recovery" && recovery.JobsGrid.Columns[1].ActualWidth<125)
+                if(page is RecoveryCenterWindow center && center.JobsGrid.Columns[1].ActualWidth<125)
                     throw new InvalidOperationException("Recovery state label would be clipped.");
                 if(!export)continue;
                 var bitmap=new RenderTargetBitmap(w,h,96,96,PixelFormats.Pbgra32);
