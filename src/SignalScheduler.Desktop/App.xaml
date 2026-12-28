@@ -457,7 +457,8 @@
    <Setter Property="Template">
     <Setter.Value>
      <ControlTemplate TargetType="CheckBox">
-      <Grid Background="Transparent">
+      <Border Background="Transparent">
+      <Grid x:Name="CheckLayout">
        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
        <Border x:Name="CheckFrame" Width="17" Height="17" CornerRadius="4"
         Background="{StaticResource Field}" BorderBrush="#81848C" BorderThickness="1"
@@ -469,8 +470,12 @@
        <ContentPresenter x:Name="Label" Grid.Column="1" Margin="8,0,0,0"
         VerticalAlignment="Center" RecognizesAccessKey="True"/>
       </Grid>
+      </Border>
       <ControlTemplate.Triggers>
-       <Trigger Property="HasContent" Value="False"><Setter TargetName="Label" Property="Margin" Value="0"/></Trigger>
+       <Trigger Property="HasContent" Value="False">
+        <Setter TargetName="Label" Property="Margin" Value="0"/>
+        <Setter TargetName="CheckLayout" Property="HorizontalAlignment" Value="Center"/>
+       </Trigger>
        <Trigger Property="IsChecked" Value="True">
         <Setter TargetName="CheckFrame" Property="Background" Value="{StaticResource TextPrimary}"/>
         <Setter TargetName="CheckFrame" Property="BorderBrush" Value="{StaticResource TextPrimary}"/>

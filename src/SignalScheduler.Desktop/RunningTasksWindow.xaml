@@ -50,7 +50,7 @@
    SelectionUnit="FullRow" EnableRowVirtualization="True" SelectionChanged="MonitorGrid_SelectionChanged">
    <DataGrid.RowStyle>
     <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
-     <Setter Property="BorderThickness" Value="3,0,0,0"/>
+     <Setter Property="BorderThickness" Value="0"/>
      <Setter Property="BorderBrush" Value="Transparent"/>
      <Style.Triggers>
       <DataTrigger Binding="{Binding State}" Value="RecoveryRequired">
@@ -69,7 +69,16 @@
     </Style>
    </DataGrid.RowStyle>
    <DataGrid.Columns>
-    <DataGridTextColumn Header="剧本" Binding="{Binding ScriptName}" Width="1.5*" MinWidth="95" ElementStyle="{StaticResource TruncatedGridText}"/>
+    <!-- Position the attention stripe inside the cell. A row border adds
+         three pixels to the virtualized scroll extent at every width. -->
+    <DataGridTextColumn Header="剧本" Binding="{Binding ScriptName}" Width="1.5*" MinWidth="95" ElementStyle="{StaticResource TruncatedGridText}">
+     <DataGridTextColumn.CellStyle>
+      <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+       <Setter Property="BorderThickness" Value="3,0,0,0"/>
+       <Setter Property="BorderBrush" Value="{Binding BorderBrush,RelativeSource={RelativeSource AncestorType=DataGridRow}}"/>
+      </Style>
+     </DataGridTextColumn.CellStyle>
+    </DataGridTextColumn>
     <DataGridTextColumn Header="群组" Binding="{Binding GroupName}" Width="1.5*" MinWidth="95" ElementStyle="{StaticResource TruncatedGridText}"/>
     <DataGridTemplateColumn Header="运行状态" Width="142" MinWidth="140">
      <DataGridTemplateColumn.CellTemplate>

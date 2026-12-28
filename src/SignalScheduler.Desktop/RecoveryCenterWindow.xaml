@@ -32,7 +32,7 @@
    <DataGrid.Columns>
      <DataGridTextColumn Header="任务" Binding="{Binding Name}" Width="2*" MinWidth="90"
       ElementStyle="{StaticResource TruncatedGridText}"/>
-     <DataGridTextColumn Header="状态" Binding="{Binding StateDisplay}" Width="110"
+     <DataGridTextColumn Header="状态" Binding="{Binding StateDisplay}" Width="136"
       ElementStyle="{StaticResource TruncatedGridText}"/>
      <DataGridTextColumn Header="消息序号" Binding="{Binding Cursor}" Width="84"
       ElementStyle="{StaticResource TruncatedGridText}"/>
