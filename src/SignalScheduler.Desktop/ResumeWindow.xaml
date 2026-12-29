@@ -3,7 +3,7 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  Title="运行任务   /   中断核对" Style="{StaticResource Modal}" WindowStartupLocation="CenterOwner"
  ShowInTaskbar="False" Width="864" Height="690" MinWidth="650" MinHeight="495">
- <Grid Margin="20,16,20,16">
+ <Grid x:Name="ReviewBody" Margin="20,16,20,16">
   <Grid.RowDefinitions>
    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/>
    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
@@ -20,14 +20,27 @@
    </StackPanel>
   </DockPanel>
   <Border Grid.Row="1" Background="{StaticResource WarningFill}" CornerRadius="8" Padding="12,8" Margin="0,0,0,10">
-   <ScrollViewer MaxHeight="47" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+   <ScrollViewer x:Name="ReasonScroll" MaxHeight="47" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <TextBlock x:Name="Reason" TextWrapping="Wrap" FontSize="13" Foreground="{StaticResource Warning}"/>
    </ScrollViewer>
   </Border>
   <DataGrid x:Name="ContextRows" Grid.Row="2" IsReadOnly="True" AutoGenerateColumns="False"
+   EnableRowVirtualization="False" VirtualizingPanel.ScrollUnit="Pixel" CanUserResizeRows="False"
    CanUserSortColumns="False" CanUserReorderColumns="False" RowHeight="34" ColumnHeaderHeight="33"
    SelectionMode="Single" SelectionUnit="FullRow" SelectionChanged="SelectLine" HeadersVisibility="Column"
    ScrollViewer.HorizontalScrollBarVisibility="Auto" AutomationProperties.Name="原始剧本中的发送顺序">
+   <DataGrid.RowStyle>
+    <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+     <Setter Property="BorderThickness" Value="3,0,0,0"/>
+     <Setter Property="BorderBrush" Value="Transparent"/>
+     <Style.Triggers>
+      <Trigger Property="IsSelected" Value="True">
+       <Setter Property="Background" Value="#1B3833"/>
+       <Setter Property="BorderBrush" Value="{StaticResource Positive}"/>
+      </Trigger>
+     </Style.Triggers>
+    </Style>
+   </DataGrid.RowStyle>
    <DataGrid.Columns>
     <DataGridTextColumn Header="序号" Width="62" Binding="{Binding Number}" ElementStyle="{StaticResource TruncatedGridText}"/>
     <DataGridTextColumn Header="发送身份" Width="1.35*" MinWidth="134" Binding="{Binding Identity}" ElementStyle="{StaticResource TruncatedGridText}"/>

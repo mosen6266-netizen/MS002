@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 using SignalScheduler.Shared;
 
 namespace SignalScheduler.Desktop;
@@ -27,6 +28,15 @@ public partial class ResumeWindow : Window
         Reason.Text=snapshot.Reason;
         Question.Text=snapshot.Confirmed?"此条已有发送回执，请核对后完成。":$"第 {snapshot.Focus+1} 条在 Signal 中发出了吗？";
         Unsent.IsEnabled=!snapshot.Confirmed;
+        SizeChanged+=(_,_)=>{
+            var compact=ActualHeight<590;
+            ReviewBody.Margin=compact?new Thickness(14,8,14,8):new Thickness(20,16,20,16);
+            FullText.MaxHeight=compact?42:62;
+            ReasonScroll.MaxHeight=compact?34:47;
+            ContextRows.RowHeight=compact?30:34;
+            ContextRows.ColumnHeaderHeight=compact?29:33;
+        };
+        ContextRows.SizeChanged+=(_,_)=>RevealSelection();
         Display(snapshot,snapshot.Focus);
     }
 
@@ -37,8 +47,33 @@ public partial class ResumeWindow : Window
         Next.IsEnabled=snapshot.Lines[^1].Index<snapshot.Total-1;
         ContextRows.ItemsSource=snapshot.Lines;
         ContextRows.SelectedItem=snapshot.Lines.Single(x=>x.Index==index);
-        ContextRows.ScrollIntoView(ContextRows.SelectedItem);
+        RevealSelection();
         Update();
+    }
+
+    // The grid contains at most seven equal-height rows. Center the selected
+    // sentence after layout, including after resizing or wrapping long text.
+    // Do not move the viewport on ordinary mouse/keyboard selection.
+    bool _revealQueued;
+    void RevealSelection()
+    {
+        if(_revealQueued)return;
+        _revealQueued=true;
+        Dispatcher.InvokeAsync(()=>
+        {
+            _revealQueued=false;
+            var index=ContextRows.SelectedIndex;
+            if(!IsVisible || index<0)return;
+            DependencyObject? parent=ContextRows.ItemContainerGenerator.ContainerFromIndex(index);
+            while(parent!=null && parent!=ContextRows && parent is not ScrollViewer)
+                parent=VisualTreeHelper.GetParent(parent);
+            if(parent is ScrollViewer viewer && viewer.ViewportHeight>0)
+            {
+                var center=(index+0.5)*viewer.ExtentHeight/ContextRows.Items.Count;
+                viewer.ScrollToVerticalOffset(Math.Max(0,center-viewer.ViewportHeight/2));
+            }
+            else ContextRows.ScrollIntoView(ContextRows.SelectedItem);
+        },DispatcherPriority.Loaded);
     }
 
     async Task MoveTo(int index)
@@ -95,7 +130,7 @@ public partial class ResumeWindow : Window
         foreach(var b in new[]{Seen,Unsent})
         {
             var selected=(b==Seen?_decision=="seen":_decision=="retry");
-            b.Style=(Style)FindResource(selected?"Confirm":"Quiet");
+            b.Style=(Style)FindResource(selected?"Confirm":"ReadableButtonBase");
             b.Content=(selected?"✓  ":"")+(b==Seen?"已发出":"未发出");
         }
     }

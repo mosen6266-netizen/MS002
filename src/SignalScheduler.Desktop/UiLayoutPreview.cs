@@ -122,11 +122,16 @@ internal static class UiLayoutPreview
             dialog.ContextRows.SelectedIndex=5;
             if(!dialog.Continue.IsEnabled || !dialog.Continue.Content.ToString()!.Contains("第 6 条"))
                 throw new InvalidOperationException("Did not select requested starting position.");
+            CheckDialog("resume-retry",dialog,dialog.Continue);
             dialog.Seen.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             if(dialog.ContextRows.SelectedIndex!=3 || !dialog.Continue.Content.ToString()!.Contains("第 5 条"))
                 throw new InvalidOperationException("Confirmed delivery must advance exactly one step.");
             dialog.Width=674;dialog.Height=505;
             CheckDialog("resume-compact",dialog,dialog.Continue);
+            dialog.Width=650;dialog.Height=495;
+            dialog.FullText.Text=string.Concat(Enumerable.Repeat("示例长句，检查换行和滚动。",30));
+            dialog.Reason.Text=string.Concat(Enumerable.Repeat("中断原因较长，请对照原会话核对。",16));
+            CheckDialog("resume-min",dialog,dialog.Continue);
         }
         finally{dialog.Close();}
         var notice=new NoticeWindow("该群的连接已中断，任务已暂停。请在「运行任务」中点击「手动继续」，核对第 4 条消息的发送结果。",
@@ -149,6 +154,15 @@ internal static class UiLayoutPreview
             if(!action.IsVisible || rect.Left<0 || rect.Top<0 || rect.Width<40 || rect.Height<20 ||
                 rect.Right>w+1 || rect.Bottom>h+1)
                 throw new InvalidOperationException($"Clipped {key} action at {rect} within {w}x{h}.");
+            if(window is ResumeWindow review)
+            {
+                var grid=review.ContextRows;
+                if(grid.ItemContainerGenerator.ContainerFromIndex(grid.SelectedIndex) is not DataGridRow row)
+                    throw new InvalidOperationException($"No selected message rendered in {key}.");
+                var bounds=row.TransformToAncestor(grid).TransformBounds(new Rect(row.RenderSize));
+                if(bounds.Top<grid.ColumnHeaderHeight-1 || bounds.Bottom>grid.ActualHeight+1)
+                    throw new InvalidOperationException($"Clipped {key} message at {bounds} in {grid.ActualHeight}.");
+            }
             report.AppendLine($"Modal {key} {w}x{h} PASS");
             if(!export)return;
             var bitmap=new RenderTargetBitmap(w,h,96,96,PixelFormats.Pbgra32);
