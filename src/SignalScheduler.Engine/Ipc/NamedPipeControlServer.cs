@@ -85,7 +85,7 @@ public sealed class NamedPipeControlServer : BackgroundService
                     case ControlCommands.Status:
                         var s=_guardian.Snapshot;
                         response=new ControlResponse(true,Data:new{
-                            version="9.2.0",
+                            version="9.3.0",
                             engine="running",
                             signal=s.State,
                             signalDetail=s.Detail,
@@ -440,6 +440,17 @@ public sealed class NamedPipeControlServer : BackgroundService
                         {
                             response=new ControlResponse(false,Error:ex.Message);
                         }
+                        break;
+                    case ControlCommands.SetGroupArchive:
+                        try
+                        {
+                            var archive=ParsePayload<GroupArchiveRequest>(request.Payload);
+                            response=new ControlResponse(true,Data:await _store.SetGroupArchiveAsync(archive,ct));
+                        }
+                        catch(Exception ex) when(ex is ArgumentException or InvalidOperationException)
+                        { response=new ControlResponse(false,Error:ex.Message); }
+                        catch(Microsoft.Data.Sqlite.SqliteException)
+                        { response=new ControlResponse(false,Error:"本机归档未能保存，请刷新群组后重试。"); }
                         break;
                     case ControlCommands.SetSelectedGroups:
                         try

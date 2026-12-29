@@ -239,44 +239,54 @@ public partial class ScriptEditorWindow : UserControl
 
     }
 
+    Dictionary<string,int> _availableRoles=new(StringComparer.Ordinal);
     async Task LoadAccountOptionsAsync()
     {
         try
         {
             var raw=await MainWindow.SendAsync(ControlCommands.AccountGroupCatalog,8500);
-            var catalog=ReadData<AccountGroupOverview>(raw);
-            AccountOptions.Clear();
-            AccountOptions.Add(new AccountChoice("","默认账号（本群在线成员）"));
-
-            // Offer a role choice when several Signal phones share a remark.
-            // The durable sender will be resolved separately in each group.
-            var duplicateLabels=catalog.Accounts
-                .Where(x=>!string.IsNullOrWhiteSpace(x.Label) &&
-                    x.Label!=x.Account)
-                .GroupBy(x=>x.Label,StringComparer.Ordinal)
-                .Where(g=>g.Count()>1)
-                .OrderBy(g=>g.Key,StringComparer.CurrentCulture);
-            foreach(var group in duplicateLabels)
-                AccountOptions.Add(new AccountChoice(
-                    SenderRoleSelector.ForLabel(group.Key),
-                    $"备注「{group.Key}」 · 按所在群自动匹配（{group.Count()}个号）"));
-
-            foreach(var account in catalog.Accounts.OrderBy(x=>x.Label,StringComparer.CurrentCulture))
-            {
-                var label=string.IsNullOrWhiteSpace(account.Label) ||
-                    account.Label==account.Account
-                    ? "未设置备注 · "+LastFour(account.Account)
-                    : account.Label;
-                var suffix=account.Online?(account.Enabled?" · 在线":" · 已停用"):" · 离线";
-                AccountOptions.Add(new AccountChoice(account.Account,
-                    label+" · "+LastFour(account.Account)+suffix));
-            }
-            foreach(var row in _steps) SetDisplayResolver(row);
+            DisplayAccountOptions(ReadData<AccountGroupOverview>(raw));
         }
         catch(Exception ex)
         {
             StatusText.Text="读取账号备注失败，请检查账号管理页面："+ex.Message;
         }
+    }
+
+    internal void DisplayAccountOptions(AccountGroupOverview catalog)
+    {
+        _availableRoles=catalog.Accounts
+            .Where(x=>!string.IsNullOrWhiteSpace(x.Label) && x.Label.Trim()!=x.Account)
+            .GroupBy(x=>x.Label.Trim(),StringComparer.Ordinal)
+            .ToDictionary(g=>g.Key,g=>g.Count(x=>x.Online&&x.Enabled),StringComparer.Ordinal);
+        AccountOptions.Clear();
+        AccountOptions.Add(new AccountChoice("","默认账号（本群在线成员）"));
+
+        // Offer a role choice when several Signal phones share a remark.
+        // The durable sender will be resolved separately in each group.
+        var duplicateLabels=catalog.Accounts
+            .Where(x=>!string.IsNullOrWhiteSpace(x.Label) &&
+                x.Label!=x.Account)
+            .GroupBy(x=>x.Label,StringComparer.Ordinal)
+            .Where(g=>g.Count()>1 && g.Key.Trim().Length<=80)
+            .OrderBy(g=>g.Key,StringComparer.CurrentCulture);
+        foreach(var group in duplicateLabels)
+            AccountOptions.Add(new AccountChoice(
+                SenderRoleSelector.ForLabel(group.Key),
+                $"备注「{group.Key}」 · 按所在群自动匹配（{group.Count()}个号）"));
+
+        foreach(var account in catalog.Accounts.OrderBy(x=>x.Label,StringComparer.CurrentCulture))
+        {
+            var label=string.IsNullOrWhiteSpace(account.Label) ||
+                account.Label==account.Account
+                ? "未设置备注 · "+LastFour(account.Account)
+                : account.Label;
+            var suffix=account.Online?(account.Enabled?" · 在线":" · 已停用"):" · 离线";
+            AccountOptions.Add(new AccountChoice(account.Account,
+                label+" · "+LastFour(account.Account)+suffix));
+        }
+        foreach(var row in _steps) SetDisplayResolver(row);
+        SenderPicker.GetBindingExpression(ComboBox.SelectedValueProperty)?.UpdateTarget();
     }
 
     static string LastFour(string account)=>account.Length>4
@@ -287,10 +297,12 @@ public partial class ScriptEditorWindow : UserControl
         if(!string.IsNullOrWhiteSpace(row.Account) &&
             AccountOptions.All(x=>x.Account!=row.Account))
         {
-            var missingLabel=SenderRoleSelector.TryGetLabel(
-                row.Account,out var role)
-                ?$"备注「{role}」 · 当前未找到同备注角色"
-                :"旧账号 · "+LastFour(row.Account);
+            var missingLabel=SenderRoleSelector.IsUnassigned(row.Account)
+                ?"待指定身份 "+row.Account[SenderRoleSelector.UnassignedPrefix.Length..]+" · 请手动选择账号"
+                :SenderRoleSelector.TryGetLabel(row.Account,out var role)
+                    ?$"备注「{role}」 · "+(_availableRoles.GetValueOrDefault(role)>0
+                        ?"启动时按群匹配":"待匹配，启动前检查")
+                    :"旧账号 · "+LastFour(row.Account);
             AccountOptions.Add(new AccountChoice(row.Account,missingLabel));
         }
         row.LabelResolver=account=>
@@ -779,10 +791,16 @@ public partial class ScriptEditorWindow : UserControl
 
     void Attach(ScriptStepRow row)
     {
-        row.PropertyChanged+=(_,_)=>{if(!_loading)_dirty=true;};
+        row.PropertyChanged+=(_,e)=>
+        {
+            if(!_loading && e.PropertyName is nameof(ScriptStepRow.Account) or nameof(ScriptStepRow.Message)
+               or nameof(ScriptStepRow.Attachment) or nameof(ScriptStepRow.ReminderText)
+               or nameof(ScriptStepRow.PauseAfter) or nameof(ScriptStepRow.TypingText)
+               or nameof(ScriptStepRow.DelayText))_dirty=true;
+        };
     }
 
-    void AppendRow(ScriptStepRow row,int index)
+    internal void AppendRow(ScriptStepRow row,int index)
     {
         Attach(row);
         SetDisplayResolver(row);
@@ -1314,22 +1332,14 @@ public partial class ScriptEditorWindow : UserControl
         {
             StatusText.Text="正在检查完整备份及图片哈希…";
             var data=ScriptBundleArchive.ExtractValidated(picker.FileName,staging);
-            var localAccounts=ReadData<AccountGroupOverview>(
-                await MainWindow.SendAsync(ControlCommands.AccountGroupCatalog,10000));
-            if(data.Version==1 && data.Scripts.Any(x=>x.Steps.Any(
-                step=>!string.IsNullOrWhiteSpace(step.Account))))
-                throw new InvalidDataException(
-                    "旧版 ZIP 使用账号号码而非备注，无法跨电脑安全匹配。请在原电脑用新版重新导出。");
-            // Resolve all accounts BEFORE importing any images or scripts.
-            // If a label is missing or duplicated, nothing gets imported.
-            var resolved=data.Version==2
-                ?PortableAccountMapping.ResolveRemarks(data.Scripts,localAccounts.Accounts)
-                :data.Scripts.Select(x=>x with{
-                    ScriptId=null,Revision=0,TargetGroupId=""
-                }).ToArray();
+            var resolved=PortableAccountMapping.ImportCopies(data.Scripts,data.Version);
+            var mappingNote=data.Version==1 && resolved.Any(x=>x.Steps.Any(
+                step=>SenderRoleSelector.IsUnassigned(step.Account)))
+                ?"旧版备份没有备注。会保留不同的发言位置，运行前请在编辑器中为待指定的身份选择账号。"
+                :"原备注将随剧本保存。无需提前登录，启动前会逐群核对发言账号。";
             var answer=NoticeWindow.ShowMessage(Window.GetWindow(this),
                 $"备份包含 {resolved.Length} 个剧本、{data.ImportedImagePaths.Count} 张图片。"+
-                "\n所有发言账号备注均已在本机唯一匹配。"+
+                "\n"+mappingNote+
                 "\n剧本将作为新副本导入，群组需在本机选择，不会复制其他电脑的群组。确定导入？",
                 "确认导入可移植剧本",MessageBoxButton.YesNo,MessageBoxImage.Question);
             if(answer!=MessageBoxResult.Yes)return;
@@ -1353,8 +1363,6 @@ public partial class ScriptEditorWindow : UserControl
                         ?""
                         :imported[step.Attachment]
                 }).ToArray();
-                // The step accounts have already been mapped to THIS
-                // computer's Signal IDs using the unique remarks.
                 var request=new ScriptSaveRequest(null,script.Name,"",0,steps);
                 ReadData<ScriptEditorDocument>(await MainWindow.SendAsync(
                     ControlCommands.ScriptSave,30000,request));
@@ -1363,7 +1371,7 @@ public partial class ScriptEditorWindow : UserControl
             }
             await ReloadScriptsAsync();
             StatusText.Text=$"已恢复 {completed} 个新剧本及 {imported.Count} 张图片。" +
-                " 已按相同账号备注绑定；启动前请核对本机群组。";
+                mappingNote;
         }
         catch(Exception ex)
         {
@@ -1421,7 +1429,7 @@ public sealed class ScriptStepRow : INotifyPropertyChanged
     public ScriptStepRow(){}
     public ScriptStepRow(ScriptEditorStep step)
     {
-        _account=step.Account;
+        _account=step.Account??"";
         _message=step.Message;
         _attachment=step.Attachment;
         _reminder=step.ReminderText;
@@ -1468,7 +1476,10 @@ public sealed class ScriptStepRow : INotifyPropertyChanged
         get=>_account;
         set
         {
-            Set(ref _account,value??"");
+            // Clearing/reloading the ComboBox briefly sets SelectedValue
+            // to null. Only the explicit default row has an empty-string id.
+            if(value is null)return;
+            Set(ref _account,value);
             RefreshAccountLabel();
         }
     }

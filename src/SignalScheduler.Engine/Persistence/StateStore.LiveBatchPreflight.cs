@@ -30,7 +30,7 @@ public sealed partial class StateStore
         if(script.Steps.Count>1500)
             Error("剧本超过 1500 条的编辑上限。");
 
-        var sendable=0;
+        var sendable=new List<ScriptEditorStep>();
         foreach(var step in script.Steps)
         {
             var position=step.Position+1;
@@ -41,7 +41,7 @@ public sealed partial class StateStore
             if(!hasText && !hasImage)continue;
             if(!hasImage)
             {
-                sendable++;
+                sendable.Add(step);
                 continue;
             }
             if(!step.Attachment.StartsWith("img:",StringComparison.Ordinal))
@@ -50,58 +50,43 @@ public sealed partial class StateStore
                 // Old media may still exist and be safely migrated by the
                 // existing final media inspection. Count it as potential content,
                 // not proof of a valid image or a completed import.
-                sendable++;
+                sendable.Add(step);
                 continue;
             }
             try
             {
                 await LookupImageAsync(new ImageLookupRequest(step.Attachment),ct);
-                sendable++;
+                sendable.Add(step);
             }
             catch(Exception ex) when(ex is IOException or ArgumentException or
                 UnauthorizedAccessException)
             {
                 Warn($"第 {position} 条图片丢失或损坏，需要重新导入；"+
                     (hasText?"启动时可保留文字。":"该条只有图片，可能被跳过。"));
-                if(hasText)sendable++;
+                if(hasText)sendable.Add(step);
             }
         }
-        if(sendable==0)Error("剧本没有确定可以发送的文字或有效图片。");
+        if(sendable.Count==0)Error("剧本没有确定可以发送的文字或有效图片。");
 
         // Read-only queries mirror the account membership and job conflict
         // conditions that the transactional start command checks again.
         await using var c=Open();
         var senderLabels=await ReadSenderLabelsAsync(c,null,ct);
+        var archived=ReadArchivedGroupIds(c,null);
         for(var i=0;i<groups.Length;i++)
         {
             var groupId=groups[i];
-            var eligible=new List<string>();
             string groupName=$"所选群组 {i+1}";
             try
             {
-                await using(var q=c.CreateCommand())
+                var senders=await CheckGroupSendersAsync(c,null,groupId,groupName,sendable,senderLabels,ct);
+                groupName=senders.Name;
+                if(archived.Contains(groupId))
                 {
-                    q.CommandText="""
-                        SELECT a.account,g.name FROM v8_signal_groups g
-                        JOIN v8_signal_accounts a ON a.account=g.account
-                        LEFT JOIN v8_account_settings pref ON pref.account=a.account
-                        WHERE g.group_id=$g AND g.is_member=1 AND a.enabled=1
-                          AND a.online=1 AND COALESCE(pref.enabled,1)=1
-                        ORDER BY a.account;
-                        """;
-                    q.Parameters.AddWithValue("$g",groupId);
-                    await using var reader=await q.ExecuteReaderAsync(ct);
-                    while(await reader.ReadAsync(ct))
-                    {
-                        eligible.Add(reader.GetString(0));
-                        groupName=reader.GetString(1);
-                    }
-                }
-                if(eligible.Count==0)
-                {
-                    Error($"群「{groupName}」没有已加入且在线、已启用的账号。");
+                    Error($"群「{groupName}」已在本机归档，请先移出归档。");
                     continue;
                 }
+                if(senders.Problem is not null)Error(senders.Problem);
                 // A fresh database has no batch jobs table yet; absence
                 // means no conflict, not a failing health check.
                 await using(var q=c.CreateCommand())
@@ -116,7 +101,7 @@ public sealed partial class StateStore
                             SELECT 1 FROM v8_jobs j
                             JOIN v8_live_batch_jobs b ON b.job_id=j.job_id
                             WHERE b.group_id=$g AND j.state IN
-                                ('Running','Paused','Sending','RecoveryRequired')
+                                ('Running','Paused','Sending','RecoveryRequired','WaitingSignal','Stopping')
                             LIMIT 1;
                             """;
                         q.Parameters.AddWithValue("$g",groupId);
@@ -124,18 +109,6 @@ public sealed partial class StateStore
                             Error($"群「{groupName}」已有未结束的任务，请先处理。");
                     }
                 }
-                // Match the final transactional Start behavior: each step
-                // resolves by remark within this specific group's online
-                // membership, never by remark alone across all groups.
-                var bad=script.Steps
-                    .Where(x=>(!string.IsNullOrWhiteSpace(x.Message) ||
-                          !string.IsNullOrWhiteSpace(x.Attachment)) &&
-                          SenderRoleSelector.Resolve(x.Account,
-                              eligible,senderLabels) is null)
-                    .Take(8).ToArray();
-                foreach(var step in bad)
-                    Error($"群「{groupName}」第 {step.Position+1} 条指定的账号或同备注账号"+
-                        "不在线、未启用或未加入群组。");
             }
             catch(SqliteException)
             {
@@ -143,7 +116,7 @@ public sealed partial class StateStore
             }
         }
 
-        return new LiveBatchPreflightResult(script.Name,groups.Length,sendable,
+        return new LiveBatchPreflightResult(script.Name,groups.Length,sendable.Count,
             issues,!issues.Any(x=>x.Level=="错误"));
     }
 }

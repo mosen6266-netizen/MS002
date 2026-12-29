@@ -8,6 +8,9 @@ namespace SignalScheduler.Shared;
 public static class SenderRoleSelector
 {
     public const string Prefix="role:";
+    public const string UnassignedPrefix="unassigned:";
+    public static bool IsUnassigned(string? sender)=>
+        sender?.StartsWith(UnassignedPrefix,StringComparison.Ordinal)==true;
 
     public static string ForLabel(string label)
     {
@@ -36,15 +39,16 @@ public static class SenderRoleSelector
         IReadOnlyList<string> eligibleOrdered,
         IReadOnlyDictionary<string,string> labels)
     {
-        if(eligibleOrdered.Count==0)return null;
+        if(eligibleOrdered.Count==0 || IsUnassigned(selected))return null;
         if(string.IsNullOrWhiteSpace(selected))
             return eligibleOrdered[0];
 
         if(TryGetLabel(selected,out var role))
             return eligibleOrdered.FirstOrDefault(account=>
-                labels.TryGetValue(account,out var label) &&
+                labels.TryGetValue(account,out var label) && label!=account &&
                 string.Equals(label,role,StringComparison.Ordinal));
 
+        if(selected.StartsWith(Prefix,StringComparison.Ordinal))return null;
         var accountId=selected.Trim();
         if(eligibleOrdered.Contains(accountId,StringComparer.Ordinal))
             return accountId;

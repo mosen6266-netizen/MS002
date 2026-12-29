@@ -96,23 +96,108 @@ public partial class LiveBatchWindow : UserControl
         _groupPage=0;
         RefreshGroupPage();
     }
+    bool _showArchive;
+    bool _savingArchive;
+    int _catalogGeneration;
+    bool _loadingCatalog;
+    readonly GroupSelectionLedger _restoreGroups=new();
+    GroupSelectionLedger VisibleSelection=>_showArchive?_restoreGroups:SessionGroups;
+
+    IEnumerable<BatchGroupRow> MatchingGroups()
+    {
+        var term=GroupSearchBox?.Text.Trim()??"";
+        return _groups.Where(g=>g.Archived==_showArchive && (term.Length==0 ||
+            g.Name.Contains(term,StringComparison.CurrentCultureIgnoreCase)));
+    }
+
     void RefreshGroupPage()
     {
-        if(GroupsGrid is null)return;
-        var term=GroupSearchBox?.Text.Trim()??"";
-        var matches=_groups.Where(g=>term.Length==0 ||
-            g.Name.Contains(term,StringComparison.CurrentCultureIgnoreCase)).ToArray();
+        if(GroupsGrid is null || ArchiveViewText is null || NoMatches is null)return;
+        var matches=MatchingGroups().ToArray();
+        var archived=_groups.Count(g=>g.Archived);
+        var total=_showArchive?archived:_groups.Count-archived;
         var pages=Math.Max(1,(matches.Length+GroupsPerPage-1)/GroupsPerPage);
         _groupPage=Math.Clamp(_groupPage,0,pages-1);
         _visibleGroupIds.Clear();
         foreach(var row in matches.Skip(_groupPage*GroupsPerPage).Take(GroupsPerPage))
             _visibleGroupIds.Add(row.GroupId);
         _groupsView?.Refresh();
+        ArchiveViewText.Text=_showArchive?"返回群组":$"已归档  {archived}";
+        GroupHeading.Text=_showArchive?$"已归档  {archived}":"选择群组";
+        GroupHeading.ToolTip=_showArchive?"仅在本机保存，移出后可重新选择":"每个任务可选择 1 至 20 个群组";
+        SelectGroups.ToolTip=_showArchive?"选中所有匹配的归档群组":"保留已勾选的群，从搜索结果中按顺序选至 20 个";
+        NoMatches.Text=_showArchive&&archived==0?"暂无归档群组":"暂无匹配的群组";
         if(GroupsPageLabel is not null)
-            GroupsPageLabel.Text=$"第 {_groupPage+1} / {pages} 页 · 找到 {matches.Length} / {_groups.Count} 个群";
+            GroupsPageLabel.Text=$"第 {_groupPage+1} / {pages} 页 · 找到 {matches.Length} / {total} 个群";
         if(PreviousGroupsPage is not null)PreviousGroupsPage.IsEnabled=_groupPage>0;
         if(NextGroupsPage is not null)NextGroupsPage.IsEnabled=_groupPage<pages-1;
+        UpdateButtons();
     }
+
+    void ToggleArchive_Click(object sender,RoutedEventArgs e)
+    {
+        if(_busy||_savingArchive)return;
+        _showArchive=!_showArchive;
+        _groupPage=0;
+        GroupSearchBox.Clear();
+        RefreshGroupPage();
+        StatusText.Text=_showArchive
+            ?"归档仅保存在本机。移出后可重新选择，已运行的任务不受影响。"
+            :"勾选要运行的群组，也可以归档暂时不用的群。";
+    }
+
+    async void ArchiveRow_Click(object sender,RoutedEventArgs e)
+    {
+        if(sender is Button {Tag:string id} && _visibleGroupIds.Contains(id))
+            await SaveArchiveAsync(new[]{id});
+    }
+
+    async void ArchiveSelected_Click(object sender,RoutedEventArgs e)
+    {
+        var ids=_groups.Where(g=>g.Archived==_showArchive && g.Selected)
+            .Select(g=>g.GroupId).ToArray();
+        await SaveArchiveAsync(ids);
+    }
+
+    async Task SaveArchiveAsync(string[] ids)
+    {
+        if(_busy||_savingArchive||_loadingCatalog||ids.Length==0)return;
+        var archive=!_showArchive;
+        var action=archive?"归档":"移出归档";
+        var changed=ids.ToHashSet(StringComparer.Ordinal);
+        _savingArchive=true;
+        UpdateButtons();
+        try
+        {
+            if(ids.Length>1)
+            {
+                var names=_groups.Where(g=>changed.Contains(g.GroupId)).Select(g=>g.Name);
+                var prompt=$"确认将以下 {ids.Length} 个群组{action}？\n\n"+
+                    string.Join("、",names)+"\n\n仅在本机生效，不影响 Signal 或正在运行的任务。";
+                if(NoticeWindow.ShowMessage(Window.GetWindow(this),prompt,"确认"+action,
+                    MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
+            }
+            var reply=await MainWindow.SendAsync(ControlCommands.SetGroupArchive,15000,
+                new GroupArchiveRequest(ids,archive));
+            if(Unwrap<int>(reply)!=ids.Length)throw new IOException("保存结果不完整，请刷新群组。");
+            DisplayGroups(_groups.Select(g=>changed.Contains(g.GroupId)
+                ?g.Group with {Archived=archive}:g.Group).ToArray());
+            StatusText.Text=archive
+                ?$"已在本机归档 {ids.Length} 个群组。可从「已归档」移出。"
+                :$"已移出 {ids.Length} 个群组。返回群组后可重新勾选。";
+        }
+        catch(Exception ex)
+        {
+            StatusText.Text=$"未能确认{action}结果。{ex.Message}";
+            // The write might have committed just before a pipe timeout.
+            // Reconcile the visible rows with durable membership.
+            _savingArchive=false;
+            await LoadCatalogAsync();
+            StatusText.Text=$"未能确认{action}结果。请核对列表。{ex.Message}";
+        }
+        finally{_savingArchive=false;UpdateButtons();}
+    }
+
     void PreviousGroupsPage_Click(object sender,RoutedEventArgs e)
     {
         _groupPage--;
@@ -166,11 +251,16 @@ public partial class LiveBatchWindow : UserControl
 
     async Task LoadCatalogAsync()
     {
+        if(_savingArchive||_busy)return;
+        var generation=++_catalogGeneration;
+        _loadingCatalog=true;
+        UpdateButtons();
         try
         {
             var results=await Task.WhenAll(
                 MainWindow.SendAsync(ControlCommands.ScriptList,8000),
                 MainWindow.SendAsync(ControlCommands.AccountGroupCatalog,8000));
+            if(generation!=_catalogGeneration)return;
             var scripts=Unwrap<List<ScriptEditorSummary>>(results[0]);
             var overview=Unwrap<AccountGroupOverview>(results[1]);
             var count=overview.Accounts.Count;
@@ -186,42 +276,53 @@ public partial class LiveBatchWindow : UserControl
             ScriptBox.ItemsSource=scripts;
             ScriptBox.SelectedItem=scripts.FirstOrDefault(x=>x.ScriptId==old)
                 ??scripts.FirstOrDefault();
-            // Rebuild only the displayed rows; never use the WPF row list
-            // as the authoritative selection during an asynchronous refresh.
-            _rebuildingGroups=true;
-            try
-            {
-                var available=overview.Groups.Where(g=>g.MemberAccounts>0).ToArray();
-                if(available.Length>0)
-                    SessionGroups.RetainAvailable(available.Select(g=>g.GroupId));
-                _groups.Clear();
-                foreach(var group in available)
-                {
-                    var row=new BatchGroupRow(group);
-                    row.Selected=SessionGroups.Contains(row.GroupId);
-                    row.PropertyChanged+=(_,e)=>
-                    {
-                        if(_rebuildingGroups ||
-                           e.PropertyName!=nameof(BatchGroupRow.Selected))return;
-                        if(!SessionGroups.Set(row.GroupId,row.Selected))
-                        {
-                            row.Selected=false;
-                            StatusText.Text="最多只能选择 20 个群组，请先取消其他群组。";
-                            return;
-                        }
-                        RefreshSelectedTags();
-                    };
-                    _groups.Add(row);
-                }
-            }
-            finally{_rebuildingGroups=false;}
-            RefreshSelectedTags();
-            RefreshGroupPage();
-            StatusText.Text=$"已读取 {scripts.Count} 个剧本与 {_groups.Count} 个 Signal 群。"+
-                "直接勾选本次群组即可，草稿空白气泡不会发送。";
+            DisplayGroups(overview.Groups);
+            StatusText.Text=$"已读取 {scripts.Count} 个剧本、{_groups.Count} 个 Signal 群，其中 {_groups.Count(g=>g.Archived)} 个已归档。";
         }
-        catch(Exception ex){StatusText.Text=$"刷新目录失败：{ex.Message}";}
-        UpdateButtons();
+        catch(Exception ex)
+        {
+            if(generation==_catalogGeneration)StatusText.Text=$"刷新目录失败：{ex.Message}";
+        }
+        finally
+        {
+            if(generation==_catalogGeneration){_loadingCatalog=false;UpdateButtons();}
+        }
+    }
+
+    internal void DisplayGroups(IEnumerable<ManagedGroup> catalog)
+    {
+        // Keep the scheduling selection and the restore selection independent.
+        var available=catalog.Where(g=>g.MemberAccounts>0).ToArray();
+        _rebuildingGroups=true;
+        try
+        {
+            if(available.Length>0)
+            {
+                SessionGroups.RetainAvailable(available.Where(g=>!g.Archived).Select(g=>g.GroupId));
+                _restoreGroups.RetainAvailable(available.Where(g=>g.Archived).Select(g=>g.GroupId));
+            }
+            _groups.Clear();
+            foreach(var group in available)
+            {
+                var ledger=group.Archived?_restoreGroups:SessionGroups;
+                var row=new BatchGroupRow(group){Selected=ledger.Contains(group.GroupId)};
+                row.PropertyChanged+=(_,e)=>
+                {
+                    if(_rebuildingGroups || e.PropertyName!=nameof(BatchGroupRow.Selected))return;
+                    if(!ledger.Set(row.GroupId,row.Selected,row.Archived?int.MaxValue:20))
+                    {
+                        row.Selected=false;
+                        StatusText.Text="最多只能选择 20 个群组，请先取消其他群组。";
+                        return;
+                    }
+                    RefreshSelectedTags();
+                };
+                _groups.Add(row);
+            }
+        }
+        finally{_rebuildingGroups=false;}
+        RefreshGroupPage();
+        RefreshSelectedTags();
     }
 
     async void Refresh_Click(object sender,RoutedEventArgs e)
@@ -233,22 +334,26 @@ public partial class LiveBatchWindow : UserControl
 
     void SelectAll_Click(object sender,RoutedEventArgs e)
     {
-        // Respect the current search filter. Keep already selected items and
-        // cap selection at twenty, even when groups span several pages.
-        var query=GroupSearchBox.Text.Trim();
-        foreach(var row in _groups.Where(x=>query.Length==0 ||
-            x.Name.Contains(query,StringComparison.CurrentCultureIgnoreCase)))
+        if(_savingArchive)return;
+        _rebuildingGroups=true;
+        try
         {
-            if(_groups.Count(x=>x.Selected)>=20)break;
-            row.Selected=true;
+            foreach(var row in MatchingGroups())
+            {
+                if(!VisibleSelection.Set(row.GroupId,true,_showArchive?int.MaxValue:20))break;
+                row.Selected=true;
+            }
         }
+        finally{_rebuildingGroups=false;}
         RefreshSelectedTags();
     }
 
     void ClearAll_Click(object sender,RoutedEventArgs e)
     {
-        SessionGroups.Clear();
-        foreach(var group in _groups)group.Selected=false;
+        VisibleSelection.Clear();
+        _rebuildingGroups=true;
+        try{foreach(var group in _groups.Where(g=>g.Archived==_showArchive))group.Selected=false;}
+        finally{_rebuildingGroups=false;}
         RefreshSelectedTags();
     }
 
@@ -256,8 +361,8 @@ public partial class LiveBatchWindow : UserControl
     {
         if(sender is not Button {Tag:string groupId})return;
         var row=_groups.FirstOrDefault(x=>x.GroupId==groupId);
-        if(row is null)return;
-        if(!row.Selected && SessionGroups.Count>=20)
+        if(row is null || row.Archived!=_showArchive)return;
+        if(!row.Archived && !row.Selected && SessionGroups.Count>=20)
         {
             StatusText.Text="最多只能选择 20 个群组，请先取消其他群组。";
             return;
@@ -269,7 +374,7 @@ public partial class LiveBatchWindow : UserControl
     {
         if(SelectedGroupTags is null)return;
         _selectedTags.Clear();
-        foreach(var item in _groups.Where(x=>SessionGroups.Contains(x.GroupId)))
+        foreach(var item in _groups.Where(x=>!x.Archived && SessionGroups.Contains(x.GroupId)))
             _selectedTags.Add(new BatchGroupTag(item.GroupId,item.Name));
         SelectedGroupCount.Text=$"已选 {_selectedTags.Count} / 20 个";
         UpdateButtons();
@@ -294,7 +399,13 @@ public partial class LiveBatchWindow : UserControl
     void UpdateButtons()
     {
         if(StartButton is null)return;
-        StartButton.IsEnabled=!_busy &&
+        var ready=!_busy && !_savingArchive && !_loadingCatalog;
+        CatalogButton.IsEnabled=ready;
+        ArchiveViewButton.IsEnabled=!_busy && !_savingArchive;
+        ArchiveSelected.IsEnabled=ready && VisibleSelection.Count>0 && _groups.Count>0;
+        ArchiveSelected.Content=_showArchive?(_restoreGroups.Count==0?"移出所选":$"移出所选 ({_restoreGroups.Count})"):"归档所选";
+        GroupsGrid.IsEnabled=!_savingArchive;
+        StartButton.IsEnabled=ready && !_showArchive && _selectedTags.Count>0 &&
             ScriptBox.SelectedItem is ScriptEditorSummary &&
             SessionGroups.Count is >=1 and <=20;
         if(PreflightButton is not null)
@@ -310,9 +421,11 @@ public partial class LiveBatchWindow : UserControl
         return Unwrap<LiveBatchPreflightResult>(raw);
     }
 
-    static string FormatPreflight(LiveBatchPreflightResult result)
+    internal static string FormatPreflight(LiveBatchPreflightResult result)
     {
-        var details=result.Issues.Take(20)
+        // Never let early media warnings hide a missing identity in a later group.
+        var details=result.Issues.Where(i=>i.Level=="错误")
+            .Concat(result.Issues.Where(i=>i.Level!="错误").Take(20))
             .Select(i=>$"【{i.Level}】{i.Message}").ToArray();
         return $"剧本：{result.ScriptName}\n群组：{result.SelectedGroups} 个"+
                $"\n可用消息：约 {result.SendableRows} 条"+
@@ -320,17 +433,17 @@ public partial class LiveBatchWindow : UserControl
                (details.Length==0?"\n所有已检查条件通过。":
                    "\n\n"+string.Join("\n",details))+
                (result.Issues.Count>details.Length
-                   ?$"\n另有 {result.Issues.Count-details.Length} 条，请逐项处理。":"")+
+                   ?$"\n另有 {result.Issues.Count-details.Length} 条提醒，请逐项处理。":"")+
                "\n\n此检查不会发送消息；实际启动前仍会重新验证。";
     }
 
     async void Preflight_Click(object sender,RoutedEventArgs e)
     {
-        if(_busy || ScriptBox.SelectedItem is not ScriptEditorSummary script)return;
+        if(_busy || _showArchive || _savingArchive || _loadingCatalog || ScriptBox.SelectedItem is not ScriptEditorSummary script)return;
         // CheckBox uses UpdateSourceTrigger=PropertyChanged. Committing a
         // separate DataGrid edit here can reapply an old checkbox value.
         // SessionGroups already contains the live, user-confirmed choices.
-        var ids=_groups.Where(x=>SessionGroups.Contains(x.GroupId))
+        var ids=_groups.Where(x=>!x.Archived && SessionGroups.Contains(x.GroupId))
             .Select(x=>x.GroupId).ToArray();
         if(ids.Length is <1 or >20)
         {
@@ -363,11 +476,11 @@ public partial class LiveBatchWindow : UserControl
 
     async void Start_Click(object sender,RoutedEventArgs e)
     {
-        if(_busy || ScriptBox.SelectedItem is not ScriptEditorSummary script)return;
+        if(_busy || _showArchive || _savingArchive || _loadingCatalog || ScriptBox.SelectedItem is not ScriptEditorSummary script)return;
         // CheckBox uses UpdateSourceTrigger=PropertyChanged. Committing a
         // separate DataGrid edit here can reapply an old checkbox value.
         // SessionGroups already contains the live, user-confirmed choices.
-        var ids=_groups.Where(x=>SessionGroups.Contains(x.GroupId))
+        var ids=_groups.Where(x=>!x.Archived && SessionGroups.Contains(x.GroupId))
             .Select(x=>x.GroupId).ToArray();
         if(ids.Length is <1 or >20)
         {
@@ -406,7 +519,7 @@ public partial class LiveBatchWindow : UserControl
                 mediaProblems?"确认旧图片缺失处理与真实发送":"确认真实发送",
                 MessageBoxButton.YesNo,MessageBoxImage.Warning)!=MessageBoxResult.Yes)
                 return;
-            var selectedNow=_groups.Where(x=>SessionGroups.Contains(x.GroupId))
+            var selectedNow=_groups.Where(x=>!x.Archived && SessionGroups.Contains(x.GroupId))
                 .Select(x=>x.GroupId).ToArray();
             if((ScriptBox.SelectedItem as ScriptEditorSummary)?.ScriptId!=script.ScriptId ||
                !ids.SequenceEqual(selectedNow))
@@ -534,12 +647,18 @@ public sealed class BatchGroupRow : INotifyPropertyChanged
     bool _selected=false;
     public BatchGroupRow(ManagedGroup group)
     {
+        Group=group;
         GroupId=group.GroupId;
         Name=group.Name;
         MemberAccounts=group.MemberAccounts;
     }
     public string GroupId {get;}
     public string Name {get;}
+    public ManagedGroup Group {get;}
+    public bool Archived=>Group.Archived;
+    public string ArchiveAction=>Archived?"移出":"归档";
+    public string ArchiveTip=>Archived?$"将「{Name}」移出归档":$"在本机归档「{Name}」";
+    public string SelectionTip=>Archived?"勾选以移出归档":"勾选该群组";
     public int MemberAccounts {get;}
     public bool Selected
     {

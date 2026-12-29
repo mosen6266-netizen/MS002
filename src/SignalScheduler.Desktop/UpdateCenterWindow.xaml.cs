@@ -11,25 +11,21 @@ using System.Windows.Controls;
 
 namespace SignalScheduler.Desktop;
 
-/// <summary>Read-only version discovery plus verified official release downloads.
-/// CI artifacts require the user's GitHub session and open in their browser.</summary>
+/// <summary>Verified in-app updates and a fixed public storefront link.</summary>
 public partial class UpdateCenterWindow : UserControl
 {
     const string Repo="mosen6266-netizen/MS002";
-    const string CurrentProductVersion="9.2.0";
+    const string CurrentProductVersion="9.3.0";
 
-    const string WorkflowUrl="https://github.com/mosen6266-netizen/MS002/actions/workflows/windows-build.yml";
+    internal const string WebsiteUrl="https://license-store.mosen6266-ms007.workers.dev/";
     static readonly string Api="https://api.github.com/repos/"+Repo;
     readonly HttpClient _http=new(){Timeout=Timeout.InfiniteTimeSpan};
     bool _checking;
     bool _downloading;
     int _currentBuild;
     int _latestBuild;
-    string? _latestRunUrl;
-    string? _latestVersion;
     string? _expectedSha256;
     DateTimeOffset _nextApiRetryAt;
-    string? _latestSha;
     string? _downloadUrl;
     string? _releaseName;
     string? _downloaded;
@@ -138,9 +134,6 @@ public partial class UpdateCenterWindow : UserControl
     void ApplyManifest(VerifiedUpdateManifest manifest)
     {
         _latestBuild=manifest.Build;
-        _latestVersion=manifest.Version;
-        _latestSha=manifest.SourceSha;
-        _latestRunUrl=manifest.RunUrl;
         _expectedSha256=manifest.InstallerSha256;
         _downloadUrl=null;
         _releaseName=null;
@@ -192,11 +185,9 @@ public partial class UpdateCenterWindow : UserControl
                    !nValue.TryGetInt32(out var n) || n<=0 ||
                    !item.TryGetProperty("id",out var idValue) ||
                    !idValue.TryGetInt64(out var id) || id<=0)continue;
+                _downloadUrl=_releaseName=_expectedSha256=null;
                 _latestBuild=n;
-                _latestVersion=null;
-                _latestSha=Property(item,"head_sha");
-                _latestRunUrl=$"https://github.com/{Repo}/actions/runs/{id}";
-                LatestVersionText.Text=$"已验证构建 Build #{n}（版本号请在 GitHub 查看）";
+                LatestVersionText.Text=$"已验证构建 #{n}（请到官网核对版本号）";
                 return true;
             }
         }
@@ -219,7 +210,7 @@ public partial class UpdateCenterWindow : UserControl
         UpdateButtons();
         try
         {
-            UpdateStatusText.Text="正在读取 GitHub 静态更新清单（不占用 API 查询额度）…";
+            UpdateStatusText.Text="正在检查最新正式版…";
             using var cts=new CancellationTokenSource(TimeSpan.FromSeconds(20));
             VerifiedUpdateManifest? manifest=null;
             string? failure=null;
@@ -240,18 +231,17 @@ public partial class UpdateCenterWindow : UserControl
                     UpdateStatusText.Text="最新已验证的版本已安装，无需更新。";
                     return;
                 }
-                // HEAD is optional. The action-page fallback always works
-                // without GitHub API credentials.
+                // A failed probe leaves the storefront accessible.
                 using var headTimeout=new CancellationTokenSource(TimeSpan.FromSeconds(7));
                 if(await ProbeVerifiedReleaseAsync(manifest,headTimeout.Token))
                 {
                     DownloadButton.Content="下载并校验安装包";
-                    UpdateStatusText.Text="已读取最新构建，发现 GitHub 正式发布安装包。下载后自动核对 CI 生成的 SHA256。";
+                    UpdateStatusText.Text="发现最新正式版，下载后将自动校验安装包。";
                 }
                 else
                 {
-                    DownloadButton.Content="在 GitHub 获取安装包";
-                    UpdateStatusText.Text="已从 GitHub 静态清单确认最新成功构建。此版本尚未发布独立下载地址，请在 Actions 页面底部 Artifacts 下载。";
+                    DownloadButton.Content="前往官网下载";
+                    UpdateStatusText.Text="已确认最新版本，暂时无法直连安装包。请前往官网查看。";
                 }
                 return;
             }
@@ -262,32 +252,30 @@ public partial class UpdateCenterWindow : UserControl
             if(cached is not null)
             {
                 ApplyManifest(cached);
-                DownloadButton.Content="打开已缓存的 GitHub 构建";
+                DownloadButton.Content="前往官网下载";
                 UpdateStatusText.Text="在线检查暂不可用（"+failure+
-                    "），这里显示的是最近 7 天缓存记录，不能证明当前仍为最新版。可点击下载按钮打开对应构建，或使用“GitHub 网页检查”。";
+                    "）。当前显示近 7 天内的缓存记录，请点击「官网检查最新版」核对。";
                 return;
             }
             // API fallback only matters when the new raw feed has not been
             // deployed yet; its failure is not fatal to manual updates.
             if(await TryLegacyApiFallbackAsync(cts.Token))
             {
-                DownloadButton.Content="在 GitHub 获取安装包";
-                UpdateStatusText.Text="静态清单暂不可用，已从 GitHub API 获取最近一次成功构建。可在 Actions 下载，或使用 GitHub 网页检查。";
+                DownloadButton.Content="前往官网下载";
+                UpdateStatusText.Text="更新清单暂不可用，已查到最近的成功构建。请到官网确认最新正式版。";
                 return;
             }
 
             _latestBuild=0;
-            _latestRunUrl=null;
             LatestVersionText.Text="未能核实最新版本";
-            UpdateStatusText.Text="GitHub 静态更新源暂不可用，备用 API 也可能受到 403 限流。"+
-                "这不代表软件或安装包损坏。请点击“GitHub 网页检查”，仍可手动查看官方成功构建。";
+            UpdateStatusText.Text="暂时无法读取更新清单，请点击「官网检查最新版」查看。";
         }
         catch(Exception)
         {
             // A UI update check must never crash the WPF event handler.
             LatestVersionText.Text=_latestBuild>0
                 ?LatestVersionText.Text:"未能核实最新版本";
-            UpdateStatusText.Text="更新检查暂时无法完成。请使用“GitHub 网页检查”直接打开官方构建列表。";
+            UpdateStatusText.Text="更新检查暂时无法完成。请点击「官网检查最新版」查看。";
         }
         finally
         {
@@ -296,17 +284,21 @@ public partial class UpdateCenterWindow : UserControl
         }
     }
 
-    void OpenGithub_Click(object sender,RoutedEventArgs e)
-    {
-        OpenOfficialUrl(WorkflowUrl);
-    }
+    void OpenWebsite_Click(object sender,RoutedEventArgs e)=>OpenWebsite();
 
-    static void OpenOfficialUrl(string? url)
+    void OpenWebsite()
     {
-        if(string.IsNullOrWhiteSpace(url) ||
-           !url.StartsWith("https://github.com/mosen6266-netizen/MS002/",
-               StringComparison.OrdinalIgnoreCase))return;
-        Process.Start(new ProcessStartInfo(url){UseShellExecute=true});
+        try
+        {
+            Process.Start(new ProcessStartInfo(WebsiteUrl){UseShellExecute=true});
+        }
+        catch(Exception ex) when(ex is System.ComponentModel.Win32Exception or InvalidOperationException
+            or NotSupportedException or UnauthorizedAccessException)
+        {
+            NoticeWindow.ShowMessage(Window.GetWindow(this),
+                "无法打开默认浏览器，请复制下方网址前往购卡网。\n\n"+WebsiteUrl,
+                "官网检查最新版",MessageBoxButton.OK,MessageBoxImage.Warning);
+        }
     }
 
     async void DownloadUpdate_Click(object sender,RoutedEventArgs e)
@@ -316,7 +308,7 @@ public partial class UpdateCenterWindow : UserControl
         if(_downloadUrl is null || _releaseName is null ||
            string.IsNullOrWhiteSpace(_expectedSha256))
         {
-            OpenOfficialUrl(_latestRunUrl??WorkflowUrl);
+            OpenWebsite();
             return;
         }
         if(!Regex.IsMatch(_releaseName,@"^SignalScheduler_Setup_V9\.\d{1,4}\.\d{1,4}\.exe$",
@@ -362,9 +354,10 @@ public partial class UpdateCenterWindow : UserControl
                         DownloadProgress.Value=Math.Clamp(total*100d/size,0,100);
                 }
             }
-            await using var verify=File.OpenRead(temp);
-            var actual=Convert.ToHexString(
-                await SHA256.HashDataAsync(verify,token.Token));
+            // Windows needs the read handle closed before the verified file is moved.
+            string actual;
+            await using(var verify=File.OpenRead(temp))
+                actual=Convert.ToHexString(await SHA256.HashDataAsync(verify,token.Token));
             if(!string.Equals(actual,expected,StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("安装包 SHA256 校验失败，未保留下载文件。");
             File.Move(temp,path,true);
@@ -377,12 +370,13 @@ public partial class UpdateCenterWindow : UserControl
         catch(Exception ex)
         {
             UpdateStatusText.Text="下载失败："+ex.Message+
-                "。可稍后重试，或在 GitHub 中手动下载。";
+                "。可稍后重试，或前往官网下载。";
         }
         finally
         {
             try{if(temp is not null && File.Exists(temp))File.Delete(temp);}
             catch(IOException){}
+            catch(UnauthorizedAccessException){}
             _downloading=false;
             UpdateButtons();
         }

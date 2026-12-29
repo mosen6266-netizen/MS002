@@ -1,9 +1,8 @@
 namespace SignalScheduler.Shared;
 
 /// <summary>
-/// A script archive contains only human-defined account remarks; never Signal
-/// account identifiers. Resolve them to local account IDs ONLY on the importing
-/// machine. Missing or ambiguous labels fail closed before any scripts are saved.
+/// Keep portable sender remarks independent of the local account catalog.
+/// A group-specific sender is selected only at preflight and start.
 /// </summary>
 public static class PortableAccountMapping
 {
@@ -18,6 +17,15 @@ public static class PortableAccountMapping
         var names=new Dictionary<string,string>(StringComparer.Ordinal);
         foreach(var id in used)
         {
+            // A role imported on this machine can be backed up again even
+            // before any Signal account has been linked.
+            if(SenderRoleSelector.TryGetLabel(id,out var role))
+            {
+                names[id]=role;
+                continue;
+            }
+            if(SenderRoleSelector.IsUnassigned(id))
+                throw new InvalidDataException("旧版剧本有待指定的发送身份，请选好对应账号再导出。");
             if(!byId.TryGetValue(id,out var entry) ||
                string.IsNullOrWhiteSpace(entry.Label) ||
                entry.Label.Trim()==id)
@@ -35,33 +43,27 @@ public static class PortableAccountMapping
         }).ToArray();
     }
 
-    public static ScriptSaveRequest[] ResolveRemarks(
-        IReadOnlyList<ScriptSaveRequest> scripts,
-        IReadOnlyList<ManagedAccount> accounts)
+    public static ScriptSaveRequest[] ImportCopies(
+        IReadOnlyList<ScriptSaveRequest> scripts,int version)
     {
-        var required=scripts.SelectMany(x=>x.Steps).Select(x=>x.Account)
-            .Where(x=>!string.IsNullOrWhiteSpace(x))
-            .Distinct(StringComparer.Ordinal).ToArray();
-        var resolved=new Dictionary<string,string>(StringComparer.Ordinal);
-        var missing=new List<string>();
-        var duplicates=new List<string>();
-        foreach(var label in required)
+        if(version is not (1 or 2))throw new InvalidDataException("不支持此备份格式版本。");
+        var senders=new Dictionary<string,string>(StringComparer.Ordinal);
+        string ImportSender(string? value)
         {
-            var matching=accounts.Where(x=>x.Label.Trim()==label &&
-                x.Account!=x.Label.Trim()).ToArray();
-            if(matching.Length==0)missing.Add(label);
-            else if(matching.Length!=1)duplicates.Add(label);
-            else resolved[label]=matching[0].Account;
+            if(value is null)throw new InvalidDataException("剧本缺少发送身份字段。");
+            if(string.IsNullOrWhiteSpace(value))return "";
+            if(senders.TryGetValue(value,out var cached))return cached;
+            // V1 carries foreign phone ids, never portable labels. Retain
+            // distinct slots without using the number or the default sender.
+            var sender=version==2?SenderRoleSelector.ForLabel(value):
+                SenderRoleSelector.UnassignedPrefix+(senders.Count+1);
+            senders[value]=sender;
+            return sender;
         }
-        if(missing.Count>0 || duplicates.Count>0)
-            throw new InvalidDataException(
-                "账号备注匹配失败。缺少："+(missing.Count==0?"无":string.Join("、",missing))+
-                "；重复："+(duplicates.Count==0?"无":string.Join("、",duplicates))+
-                "。请调整本机账号备注后重新导入。没有导入任何剧本。");
         return scripts.Select(x=>x with{
             ScriptId=null,Revision=0,TargetGroupId="",
-            Steps=x.Steps.Select(step=>step with{
-                Account=string.IsNullOrWhiteSpace(step.Account)?"":resolved[step.Account]
+            Steps=x.Steps.Select((step,i)=>step with{
+                Position=i,Account=ImportSender(step.Account)
             }).ToArray()
         }).ToArray();
     }

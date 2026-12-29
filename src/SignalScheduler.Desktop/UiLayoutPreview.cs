@@ -38,32 +38,61 @@ internal static class UiLayoutPreview
         var examples=new[]{"周末活动通知","集合地点确认","活动后回访","每周读书计划","报名提醒","场地安排","摄影分享","志愿者排班"}
             .Select((name,i)=>new ScriptEditorSummary($"sample-{i}",name,i+1,6+i,false)).ToArray();
         var home=new LiveBatchWindow();
-        var groups=groupNames.Select((name,i)=>new BatchGroupRow(
-            new ManagedGroup("demo-"+i,name,2+i%4,false)){Selected=i is 0 or 2 or 5}).ToArray();
-        home.GroupsGrid.ItemsSource=groups;
-        home.GroupsPageLabel.Text="第 1 / 3 页 · 找到 28 / 28 个群";
-        home.PreviousGroupsPage.IsEnabled=false;
+        var groups=Enumerable.Range(0,28).Select(i=>new ManagedGroup("demo-"+i,
+            i<10?groupNames[i]:i<24?$"周末活动组 {i+1}":new[]{"春季活动存档","上月读书会","场地考察组","夏日摄影小组"}[i-24],
+            2+i%4,false,i>=24)).ToArray();
         home.ScriptBox.ItemsSource=examples;
         home.ScriptBox.SelectedIndex=0;
-        home.SelectedGroupTags.ItemsSource=groups.Where(x=>x.Selected)
-            .Select(x=>new BatchGroupTag(x.GroupId,x.Name)).ToArray();
-        home.SelectedGroupCount.Text="已选 3 / 20 个";
+        home.DisplayGroups(groups);
+        foreach(var row in home.GroupsGrid.Items.Cast<BatchGroupRow>())
+            row.Selected=row.GroupId is "demo-0" or "demo-2" or "demo-5";
         home.AccountsSummary.Text="共 6 个账号 · 正常 6 个 · 全部正常";
         home.AccountsSummary.Foreground=shell.EngineBadge.Foreground;
-        home.StartButton.IsEnabled=home.PreflightButton.IsEnabled=true;
-        home.StatusText.Text="已读取 8 个剧本与 28 个 Signal 群。";
+        home.StatusText.Text="已读取 8 个剧本、28 个 Signal 群，其中 4 个已归档。";
         Render("home",home,home.StartButton,home.GroupsGrid);
+        if(!home.StartButton.IsEnabled || home.SelectedGroupTags.Items.Count!=3)
+            throw new InvalidOperationException("Initial group selection changed.");
+        home.GroupSearchBox.Text="夏日摄影";
+        home.SelectGroups.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if(home.GroupsGrid.Items.Count!=0 || home.SelectedGroupTags.Items.Count!=3)
+            throw new InvalidOperationException("Search or select all included an archive.");
+        home.ArchiveViewButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if(home.GroupsGrid.Items.Count!=4 || home.StartButton.IsEnabled)
+            throw new InvalidOperationException("Archive view is not isolated.");
+        ((BatchGroupRow)home.GroupsGrid.Items[0]).Selected=true;
+        Render("archive",home,home.ArchiveSelected,home.GroupsGrid);
+        home.SelectGroups.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        home.ArchiveViewButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if(!home.StartButton.IsEnabled || home.SelectedGroupTags.Items.Count!=3)
+            throw new InvalidOperationException("Restore checkboxes leaked into the scheduling selection.");
+        var changed=groups.Select(g=>g.GroupId=="demo-0"?g with{Archived=true}:g).ToArray();
+        home.DisplayGroups(changed);
+        if(home.SelectedGroupTags.Items.Count!=2)throw new InvalidOperationException("Archived target remained selected.");
+        home.DisplayGroups(groups);
+        if(home.SelectedGroupTags.Items.Count!=2)throw new InvalidOperationException("Restoring auto-selected an old target.");
+        home.SelectGroups.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if(home.SelectedGroupTags.Items.Count!=20)throw new InvalidOperationException("Scheduling limit changed.");
+        report.AppendLine("Archive filtering and selection PASS");
 
         var editor=new ScriptEditorWindow();
         editor.ScriptsList.ItemsSource=examples;
-        editor.AccountOptions.Add(new AccountChoice("","默认账号（本群在线成员）"));
+        editor.DisplayAccountOptions(new(Array.Empty<ManagedAccount>(),Array.Empty<ManagedGroup>()));
         editor.NameBox.Text=examples[0].Name;
         editor.ScriptSearchSummary.Text="找到 8 个剧本";
-        editor.StepsGrid.ItemsSource=new[]{"本周六的读书会将在城市图书馆举行。","上午十点在一楼大厅集合，请带上借阅证。",
-            "这是本次活动的路线图。","本周的主题是旅行文学，欢迎带一本喜欢的书。","活动结束后可以自由交流。","周六见！"}
-            .Select((s,i)=>new ScriptStepRow(new ScriptEditorStep(i,"",s,i==2?"img:sample":"",false,"",30,5)){PositionLabel=i+1}).ToArray();
+        var messages=new[]{"本周六的读书会将在城市图书馆举行。","上午十点在一楼大厅集合，请带上借阅证。",
+            "这是本次活动的路线图。","本周的主题是旅行文学，欢迎带一本喜欢的书。","活动结束后可以自由交流。","周六见！"};
+        for(var i=0;i<messages.Length;i++)
+            editor.AppendRow(new ScriptStepRow(new ScriptEditorStep(i,i%2==0?"role:主持人":"role:志愿者",
+                messages[i],i==2?"img:sample":"",false,"",30,5)){PositionLabel=i+1},-1);
         editor.StepsGrid.SelectedIndex=1;
+        editor.StatusText.Text="原备注已保留。启动前将逐群检查发言账号。";
         Render("scripts",editor,editor.ImportZipButton,editor.StepsGrid);
+        editor.DisplayAccountOptions(new(new[]{new ManagedAccount("sample","志愿者",true,true,1)},Array.Empty<ManagedGroup>()));
+        root.Dispatcher.Invoke(()=>{},DispatcherPriority.ContextIdle);
+        if(editor.StepsGrid.SelectedItem is not ScriptStepRow {Account:"role:志愿者"} speaker ||
+           !speaker.AccountLabel.Contains("启动时按群匹配") || editor.SenderPicker.SelectedValue as string!="role:志愿者")
+            throw new InvalidOperationException("Reloading the account list changed an imported speaker.");
+        report.AppendLine("Unmatched sender retained on editor refresh PASS");
 
         var monitor=new RunningTasksWindow();
         monitor.MonitorGrid.ItemsSource=new[]{"Running","Paused","Running","RecoveryRequired","Running"}
@@ -104,6 +133,17 @@ internal static class UiLayoutPreview
         Render("license",license,license.KeyBox);
         var updates=new UpdateCenterWindow();
         Render("update",updates,updates.CheckButton);
+
+        var problem=new LiveBatchPreflightIssue("错误",
+            "群「周末读书会」缺少可用的发送身份\n  •  备注「志愿者」    首次在第 2 条，共 3 条\n请确认对应账号或同备注账号已登录、已启用并加入该群。");
+        var missing=new LiveBatchPreflightResult("周末活动通知",1,6,new[]{problem},false);
+        var reasons=Enumerable.Repeat(new LiveBatchPreflightIssue("提醒","图片需要核对"),30).Append(problem).ToArray();
+        if(!LiveBatchWindow.FormatPreflight(missing with {Issues=reasons}).Contains("志愿者"))
+            throw new InvalidOperationException("A missing sender was hidden behind media warnings.");
+        var warning=new NoticeWindow(LiveBatchWindow.FormatPreflight(missing),"无法启动任务",
+            MessageBoxButton.OK,MessageBoxImage.Warning);
+        try{warning.Show();CheckDialog("missing-roles",warning,warning.Accept);}
+        finally{warning.Close();}
 
         // Exercise the actual modal templates with no engine or account attached.
         var lines=new[]{"周末活动安排已经确认。","地点在市图书馆一楼大厅。","现场集合时间是上午十点。","请大家带好借阅证，签到后入场。",
@@ -175,7 +215,7 @@ internal static class UiLayoutPreview
 
         void Render(string key,UserControl page,FrameworkElement action,DataGrid? table=null)
         {
-            shell.UpdatePageHeading(key);
+            shell.UpdatePageHeading(key=="archive"?"home":key);
             shell.PageHost.Content=page;
             foreach(var (w,h) in new[]{(1050,700),(1366,768),(1500,950)})
             {
@@ -195,7 +235,9 @@ internal static class UiLayoutPreview
                 if(rect.Width<12 || rect.Height<12 || rect.Right>w+1 || rect.Bottom>h+1 ||
                     rect.Left<0 || rect.Top<0 || (table is not null && table.ActualHeight<78))
                     throw new InvalidOperationException($"{key}: primary content clipped at {w}x{h}.");
-                if(key=="home" && table is not null && table.ActualHeight+1<table.RowHeight*10+table.ColumnHeaderHeight)
+                if(page is LiveBatchWindow && table is not null &&
+                   (table.ActualHeight+1<table.RowHeight*10+table.ColumnHeaderHeight ||
+                    table.Columns.Sum(x=>x.ActualWidth)>table.ActualWidth+1 || home.GroupSearchBox.ActualWidth<100))
                     throw new InvalidOperationException($"Group page does not fit at {w}x{h}.");
                 if(page is RecoveryCenterWindow center && center.JobsGrid.Columns[1].ActualWidth<125)
                     throw new InvalidOperationException("Recovery state label would be clipped.");
