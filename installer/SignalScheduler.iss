@@ -1,6 +1,6 @@
 #define MyAppName "Signal Auto Scheduler"
 #ifndef MyAppVersion
- #define MyAppVersion "9.2.0"
+ #define MyAppVersion "9.3.0"
 #endif
 #ifndef PublishRoot
  #define PublishRoot "..\artifacts\publish"
@@ -20,7 +20,7 @@ DefaultGroupName=Signal Auto Scheduler
 DisableDirPage=no
 DisableProgramGroupPage=no
 OutputDir={#OutputRoot}
-OutputBaseFilename=SignalScheduler_Setup_V9.2.0
+OutputBaseFilename=SignalScheduler_Setup_V9.3.0
 Compression=lzma2/ultra64
 SolidCompression=yes
 PrivilegesRequired=lowest

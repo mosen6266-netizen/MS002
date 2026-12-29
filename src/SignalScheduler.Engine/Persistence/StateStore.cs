@@ -61,6 +61,9 @@ public sealed partial class StateStore
           account TEXT PRIMARY KEY,label TEXT NOT NULL,enabled INTEGER NOT NULL,
           revision INTEGER NOT NULL DEFAULT 1,updated_at INTEGER NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS v8_group_archive(
+          group_id TEXT PRIMARY KEY,archived_at INTEGER NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS v8_selected_groups(
           group_id TEXT PRIMARY KEY,selected_at INTEGER NOT NULL
         );

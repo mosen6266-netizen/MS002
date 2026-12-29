@@ -127,7 +127,7 @@
       Style="{StaticResource ActionButton}" Margin="0,0,0,5"/>
      <Button x:Name="ExportAllZipButton" Content="导出全部剧本 ZIP" Tag="all" Click="ExportBundle_Click"
       Style="{StaticResource ActionButton}" Margin="0,0,0,5"/>
-     <Button x:Name="ImportZipButton" Content="导入剧本 ZIP" Click="ImportBundle_Click"
+     <Button x:Name="ImportZipButton" Content="导入剧本 ZIP" Click="ImportBundle_Click" ToolTip="原备注随剧本保存，无需先登录同备注账号。运行前会按群组检查。"
       Style="{StaticResource ActionButton}" Margin="0,0,0,5"/>
     <Expander Margin="0,4,0,0" IsExpanded="False"
      Foreground="{StaticResource TextPrimary}" Background="Transparent">
@@ -305,7 +305,8 @@
       </Grid.ColumnDefinitions>
       <StackPanel>
        <TextBlock Text="发送账号" FontSize="12" Foreground="{StaticResource TextSecondary}"/>
-       <ComboBox MinHeight="32" Margin="0,2,0,0"
+       <ComboBox x:Name="SenderPicker" MinHeight="32" Margin="0,2,0,0"
+        ToolTip="{Binding SelectedItem.Label,RelativeSource={RelativeSource Self}}"
         ItemsSource="{Binding AccountOptions,RelativeSource={RelativeSource AncestorType=UserControl}}"
         SelectedValue="{Binding Account,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"
         SelectedValuePath="Account" DisplayMemberPath="Label"/>

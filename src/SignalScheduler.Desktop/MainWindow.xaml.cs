@@ -211,7 +211,7 @@ public partial class MainWindow : Window
             "history"=>("历史记录","查询已完成、已停止或失败的任务，选择一条记录查看发送明细。"),
             "recovery"=>("异常恢复","请先在 Signal 中核对结果未明的消息。系统不会自动重发。"),
             "license"=>("卡密与授权","查看授权有效期，激活卡密或重新联网验证。"),
-            "update"=>("检查更新","比较本机版本和 GitHub 上已通过验证的最新构建。"),
+            "update"=>("检查更新","检查最新正式版，或前往官网查看和下载。"),
             _=>("Signal 调度台","")
         };
         PageTitle.Text=heading;

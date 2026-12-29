@@ -17,6 +17,9 @@ public sealed partial class StateStore
               revision INTEGER NOT NULL DEFAULT 1,
               updated_at INTEGER NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS v8_group_archive(
+              group_id TEXT PRIMARY KEY,archived_at INTEGER NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS v8_selected_groups(
               group_id TEXT PRIMARY KEY,
               selected_at INTEGER NOT NULL
@@ -146,11 +149,12 @@ public sealed partial class StateStore
             while(await r.ReadAsync(ct)) selected.Add(r.GetString(0));
         }
 
+        var archived=ReadArchivedGroupIds(c,null);
         return new AccountGroupOverview(
             accounts.Values.OrderBy(x=>x.Label,StringComparer.Ordinal)
                 .ThenBy(x=>x.Account,StringComparer.Ordinal).ToArray(),
             groups.Select(g=>new ManagedGroup(g.Key,g.Value.Name,
-                    g.Value.Members.Count,selected.Contains(g.Key)))
+                    g.Value.Members.Count,selected.Contains(g.Key),archived.Contains(g.Key)))
                 .OrderBy(g=>g.Name,StringComparer.Ordinal)
                 .ThenBy(g=>g.GroupId,StringComparer.Ordinal).ToArray());
     }

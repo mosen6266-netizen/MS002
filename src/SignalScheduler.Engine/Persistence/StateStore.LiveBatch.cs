@@ -161,32 +161,15 @@ public sealed partial class StateStore
         await using var c=Open();
         using var tx=c.BeginTransaction();
         var senderLabels=await ReadSenderLabelsAsync(c,tx,ct);
+        var archived=ReadArchivedGroupIds(c,tx);
         foreach(var groupId in groups)
         {
-            var eligible=new List<string>();
-            string? groupName=null;
-            await using(var q=c.CreateCommand())
-            {
-                q.Transaction=tx;
-                q.CommandText="""
-                    SELECT a.account,g.name FROM v8_signal_groups g
-                    JOIN v8_signal_accounts a ON a.account=g.account
-                    LEFT JOIN v8_account_settings pref ON pref.account=a.account
-                    WHERE g.group_id=$g AND g.is_member=1 AND a.enabled=1
-                      AND a.online=1 AND COALESCE(pref.enabled,1)=1
-                    ORDER BY a.account;
-                    """;
-                q.Parameters.AddWithValue("$g",groupId);
-                await using var reader=await q.ExecuteReaderAsync(ct);
-                while(await reader.ReadAsync(ct))
-                {
-                    eligible.Add(reader.GetString(0));
-                    groupName??=reader.GetString(1);
-                }
-            }
-            if(eligible.Count==0)
-                throw new InvalidOperationException(
-                     $"群组「{groupId}」没有可用的在线发送账号，或账号未加入该群。请刷新账号与群组。");
+            if(archived.Contains(groupId))
+                throw new InvalidOperationException("所选群组已在本机归档。请刷新列表或先移出归档。");
+            var senders=await CheckGroupSendersAsync(c,tx,groupId,groupId,sendable,senderLabels,ct);
+            var groupName=senders.Name;
+            if(!senders.Available)throw new InvalidOperationException(senders.Problem);
+            if(senders.Problem is not null)throw new ArgumentException(senders.Problem);
 
             // Parallel scripts may use disjoint groups; we never silently run
             // two independent scripts in one group at the same time.
@@ -206,22 +189,10 @@ public sealed partial class StateStore
                         $"群「{groupName}」已有尚未结束的剧本任务，请先处理旧任务。");
             }
 
-            // Resolve each script role against THIS group's online, enabled
-            // members. Two accounts with the same remark are alternatives:
-            // whichever is a member here becomes the sender. Explicit legacy
-            // phone IDs also fall back to an exact duplicate-label identity.
-            // Freeze the chosen real phone in the durable job plan, so a
-            // mid-task membership/label change cannot silently reroute sends.
-            var steps=sendable.Select((step,index)=>
-            {
-                var sender=SenderRoleSelector.Resolve(
-                    step.Account,eligible,senderLabels);
-                if(sender is null)
-                    throw new ArgumentException(
-                        $"群「{groupName}」第 {step.Position+1} 条指定的账号或同备注账号"+
-                        "不在线、未启用或未加入群组；已取消启动，未发送任何消息。");
-                return step with {Account=sender,Position=index};
-            }).ToArray();
+            // Persist the actual member selected at start. A later rename,
+            // import or archive action must never reroute an active job.
+            var steps=sendable.Select((step,index)=>step with
+                {Account=senders.Resolved[step.Account],Position=index}).ToArray();
 
             var id=Guid.NewGuid().ToString("N");
             var token=Guid.NewGuid().ToString("N");

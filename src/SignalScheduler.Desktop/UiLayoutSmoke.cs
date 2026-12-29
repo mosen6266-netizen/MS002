@@ -27,7 +27,7 @@ internal static class UiLayoutSmoke
                 .Select(i=>new BatchGroupRow(new ManagedGroup(
                     "g-"+i,"群组名称示例 "+i,2,false))).ToArray();
             CheckPage(home,"首页群组选择",home.GroupsGrid,
-                new[]{50d,150d,60d},report,windowHeight:620);
+                new[]{50d,150d,60d,62d},report,windowHeight:620);
 
             // Ensure the group title is not covered by select/clear buttons
             // even at the compact 620px viewport used for the home dashboard.
@@ -116,7 +116,11 @@ internal static class UiLayoutSmoke
                 VerifyReadableButton(updates.DownloadButton,"下载更新（禁用）",false,report);
                 VerifyReadableButton(updates.OpenFolderButton,"查看已下载文件（禁用）",false,report);
                 VerifyReadableButton(updates.CheckButton,"检查更新（可用）",true,report);
-                report.AppendLine("GitHub 检查更新页面：PASS");
+                VerifyReadableButton(updates.WebsiteButton,"官网检查最新版",true,report);
+                if(updates.WebsiteButton.Content as string!="官网检查最新版" ||
+                   UpdateCenterWindow.WebsiteUrl!="https://license-store.mosen6266-ms007.workers.dev/")
+                    throw new InvalidOperationException("购卡网入口不正确。");
+                report.AppendLine("官网检查最新版 PASS");
             }
             finally{updateWindow.Close();}
 
@@ -299,9 +303,9 @@ internal static class UiLayoutSmoke
                 var columnHeaders=VisualChildren<DataGridColumnHeader>(grid)
                     .Where(h=>h.Content is string)
                     .ToArray();
-                if(columnHeaders.Length<3)
+                if(columnHeaders.Length<4)
                     throw new InvalidOperationException(
-                        "群组表头未完整渲染，无法确认三个标签是否可见。");
+                        "群组表头未完整渲染，无法确认四个标签是否可见。");
                 foreach(var columnHeader in columnHeaders)
                 {
                     if(columnHeader.ActualHeight<40)

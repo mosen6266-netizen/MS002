@@ -18,7 +18,7 @@
     <StackPanel>
      <DockPanel>
       <Path Style="{StaticResource Icon}" Data="{StaticResource UpdateIcon}" Stroke="{StaticResource TextSecondary}"/>
-      <TextBlock Text="GitHub 最新成功构建" Style="{StaticResource Section}"/>
+      <TextBlock Text="最新正式版" Style="{StaticResource Section}"/>
      </DockPanel>
      <TextBlock x:Name="LatestVersionText" FontSize="21" FontWeight="SemiBold" Margin="0,14,0,0" Text="尚未检查" TextWrapping="Wrap"/>
      <TextBlock x:Name="UpdateStatusText" Style="{StaticResource Status}" Text="点击下方按钮检查最新版本。"/>
@@ -27,8 +27,8 @@
      <WrapPanel Margin="0,17,0,0">
       <Button x:Name="CheckButton" Content="检查更新" Click="CheckUpdates_Click" Style="{StaticResource Primary}"
        Padding="18,7" MinHeight="38" Margin="0,0,10,5"/>
-      <Button Content="GitHub 网页检查" Click="OpenGithub_Click" MinHeight="38" Margin="0,0,10,5"
-       ToolTip="直接打开项目官方构建页面"/>
+      <Button x:Name="WebsiteButton" Content="官网检查最新版" Click="OpenWebsite_Click" MinHeight="38" Margin="0,0,10,5"
+       ToolTip="在默认浏览器中打开购卡网首页，查看最新版本"/>
       <Button x:Name="DownloadButton" Content="下载更新" Click="DownloadUpdate_Click" Style="{StaticResource Confirm}"
        MinHeight="38" Margin="0,0,10,5" IsEnabled="False"/>
       <Button x:Name="OpenFolderButton" Content="查看已下载文件" Click="OpenDownloaded_Click"
@@ -37,7 +37,7 @@
     </StackPanel>
    </Border>
    <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,12,0,0" LineHeight="21"
-    Text="安装前请安全停止正在发送的任务并关闭程序。请从项目官方 GitHub 页面下载安装包。若只有 Actions 构建文件，可在网页中查看。账号、剧本和历史数据保存在独立的用户目录。"/>
+    Text="安装前请安全停止正在发送的任务并关闭程序。也可以通过「官网检查最新版」前往购卡网下载安装包。账号、剧本和历史数据保存在独立的用户目录。"/>
   </StackPanel>
  </ScrollViewer>
 </UserControl>

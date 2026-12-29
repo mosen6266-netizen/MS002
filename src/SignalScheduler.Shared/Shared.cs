@@ -170,7 +170,8 @@ public sealed record ScriptDeleteResult(string ScriptId,bool Deleted);
 public sealed record ManagedAccount(
     string Account,string Label,bool Enabled,bool Online,long Revision);
 public sealed record ManagedGroup(
-    string GroupId,string Name,int MemberAccounts,bool Selected);
+    string GroupId,string Name,int MemberAccounts,bool Selected,bool Archived=false);
+public sealed record GroupArchiveRequest(IReadOnlyList<string> GroupIds,bool Archived);
 public sealed record AccountGroupOverview(
     IReadOnlyList<ManagedAccount> Accounts,IReadOnlyList<ManagedGroup> Groups);
 public sealed record UpdateManagedAccount(
@@ -302,6 +303,7 @@ public static class ControlCommands
     public const string ScriptVersionRead="script-version-read";
     public const string ScriptSave="script-save";
     public const string ScriptDelete="script-delete";
+    public const string SetGroupArchive="set-group-archive";
     public const string AccountGroupCatalog="account-group-catalog";
     public const string UpdateAccount="update-account";
     public const string RemoveLocalAccount="remove-local-account";
