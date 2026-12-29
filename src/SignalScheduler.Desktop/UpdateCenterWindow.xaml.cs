@@ -16,7 +16,7 @@ namespace SignalScheduler.Desktop;
 public partial class UpdateCenterWindow : UserControl
 {
     const string Repo="mosen6266-netizen/MS002";
-    const string CurrentProductVersion="9.1.0";
+    const string CurrentProductVersion="9.2.0";
 
     const string WorkflowUrl="https://github.com/mosen6266-netizen/MS002/actions/workflows/windows-build.yml";
     static readonly string Api="https://api.github.com/repos/"+Repo;
@@ -31,7 +31,6 @@ public partial class UpdateCenterWindow : UserControl
     DateTimeOffset _nextApiRetryAt;
     string? _latestSha;
     string? _downloadUrl;
-    string? _checksumUrl;
     string? _releaseName;
     string? _downloaded;
 
@@ -144,7 +143,6 @@ public partial class UpdateCenterWindow : UserControl
         _latestRunUrl=manifest.RunUrl;
         _expectedSha256=manifest.InstallerSha256;
         _downloadUrl=null;
-        _checksumUrl=null;
         _releaseName=null;
         LatestVersionText.Text=$"V{manifest.Version} · Build #{manifest.Build}";
     }
@@ -168,7 +166,6 @@ public partial class UpdateCenterWindow : UserControl
             if(!response.IsSuccessStatusCode)return false;
             _downloadUrl=release;
             _releaseName=filename;
-            _checksumUrl=null;
             return true;
         }
         catch(HttpRequestException){return false;}

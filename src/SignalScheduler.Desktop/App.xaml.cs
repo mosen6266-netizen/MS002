@@ -5,6 +5,10 @@ namespace SignalScheduler.Desktop;
 
 public partial class App : Application
 {
+    void CloseModal(object sender,RoutedEventArgs e)
+    {
+        if(sender is DependencyObject button)Window.GetWindow(button)?.Close();
+    }
     Mutex? _mutex;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -47,7 +51,7 @@ public partial class App : Application
         _mutex=new Mutex(true,@"Local\SignalScheduler.V8.Desktop",out var createdNew);
         if(!createdNew)
         {
-            MessageBox.Show("Signal Auto Scheduler 已经在运行。","Signal Auto Scheduler",MessageBoxButton.OK,MessageBoxImage.Information);
+            NoticeWindow.ShowMessage("Signal Auto Scheduler 已经在运行。","Signal Auto Scheduler",MessageBoxButton.OK,MessageBoxImage.Information);
             Shutdown();
             return;
         }

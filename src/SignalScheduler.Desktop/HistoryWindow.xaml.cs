@@ -26,7 +26,7 @@ public partial class HistoryWindow : UserControl
         HistoryStateBox.SelectedIndex=0;
         _detailDebounce.Tick+=LoadDebouncedDetail;
         Loaded+=async(_,_)=>await RefreshAsync();
-        Unloaded+=(_,_)=>_detailDebounce.Stop();
+        Unloaded+=(_,_)=>{_detailDebounce.Stop();++_detailGeneration;};
     }
 
     static T Unwrap<T>(string? raw)
@@ -37,8 +37,7 @@ public partial class HistoryWindow : UserControl
         if(!root.TryGetProperty("Ok",out var ok)||!ok.GetBoolean())
             throw new IOException(root.TryGetProperty("Error",out var e)
                 ?e.GetString():"后台拒绝读取历史记录。");
-        return JsonSerializer.Deserialize<T>(
-            root.GetProperty("Data").GetRawText())??throw new IOException("历史数据为空。");
+        return root.GetProperty("Data").Deserialize<T>()??throw new IOException("历史数据为空。");
     }
 
     async Task RefreshAsync()
@@ -141,11 +140,14 @@ public partial class HistoryWindow : UserControl
                 15000,new LiveBatchHistoryDetailRequest(row.JobId));
             if(generation!=_detailGeneration ||
                (HistoryGrid.SelectedItem as BatchJobRow)?.JobId!=row.JobId)return;
-            var detail=Unwrap<LiveBatchHistoryDetail>(raw);
+            var detail=await Task.Run(()=>Unwrap<LiveBatchHistoryDetail>(raw));
+            if(generation!=_detailGeneration || !IsLoaded ||
+                (HistoryGrid.SelectedItem as BatchJobRow)?.JobId!=row.JobId)return;
             if(detail.JobId!=row.JobId)
                 throw new IOException("历史明细编号与当前选择不一致。");
+            // Do not retain megabytes of long message bodies for every visited task.
             if(_detailCache.Count>=20)_detailCache.Clear();
-            _detailCache[detail.JobId]=detail;
+            if(raw is {Length:<=512000} && row.State!="Failed")_detailCache[detail.JobId]=detail;
             ShowDetail(detail);
         }
         catch(Exception ex)
@@ -168,7 +170,8 @@ public partial class HistoryWindow : UserControl
         {
             var raw=await MainWindow.SendAsync(ControlCommands.LiveBatchHistoryDetail,
                 15000,new LiveBatchHistoryDetailRequest(job.JobId));
-            var detail=Unwrap<LiveBatchHistoryDetail>(raw);
+            var detail=await Task.Run(()=>Unwrap<LiveBatchHistoryDetail>(raw));
+            if(!IsLoaded || (HistoryGrid.SelectedItem as BatchJobRow)?.JobId!=job.JobId)return;
             if(detail.JobId!=job.JobId)
                 throw new IOException("后台返回的任务与所选记录不一致。");
             var picker=new SaveFileDialog

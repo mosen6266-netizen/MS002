@@ -254,7 +254,7 @@ public partial class MainWindow : Window
             if(_criticalQueue.PendingCount>0)
                 warning+=$"还有 {_criticalQueue.PendingCount} 条重要异常提醒尚未确认。\n"+
                     "关闭此界面后，未确认的弹窗将无法继续显示。\n\n";
-            var result=MessageBox.Show(this,
+            var result=NoticeWindow.ShowMessage(this,
                 warning+"确认仍要关闭 Signal 调度台吗？",
                 "确认关闭 Signal 调度台",
                 MessageBoxButton.YesNo,MessageBoxImage.Warning);
@@ -331,10 +331,11 @@ public partial class MainWindow : Window
         _refreshing=true;
         try
         {
-            var raw=await SendAsync(ControlCommands.Dashboard,6000);
+            ShowNextCritical();
+            var raw=await SendAsync(ControlCommands.DashboardPulse,6000);
             if(string.IsNullOrWhiteSpace(raw))
                 throw new IOException("后台没有响应。");
-            var snapshot=Unwrap<DashboardSnapshot>(raw);
+            var snapshot=Unwrap<DashboardPulse>(raw);
             EngineBadge.Text="● 后台引擎已连接";
             EngineBadge.Foreground=(Brush)FindResource("Positive");
             _ipcHealth.DashboardSucceeded(DateTimeOffset.UtcNow);
@@ -348,7 +349,7 @@ public partial class MainWindow : Window
             RuntimeVersionText.Text="signal-cli "+snapshot.SignalCliVersion;
             MigrationBadge.Text=snapshot.MetadataMigrated
                 ?"✓ V7 本地数据已读取"
-                :snapshot.LegacyDetected?"检测到旧版资料":"独立 V8 本地数据";
+                :snapshot.LegacyDetected?"检测到旧版资料":"本地数据已读取";
             BottomStatusText.Text=healthy
                 ?"后台服务正常 · 每个群组任务独立保存"
                 :"Signal 服务："+snapshot.SignalDetail;
@@ -363,14 +364,10 @@ public partial class MainWindow : Window
                 ShowCriticalAlert("Signal 服务异常："+snapshot.SignalDetail+
                     "\n已运行的任务不会因为连接恢复而自动继续。");
 
-            var unresolved=snapshot.JobItems
-                .Where(x=>x.RecoveryRequired ||
-                    x.State=="RecoveryRequired")
-                .Select(x=>$"{x.LegacyId}:{x.Name}")
-                .ToHashSet(StringComparer.Ordinal);
+            var unresolved=snapshot.Pending.ToHashSet(StringComparer.Ordinal);
             if(unresolved.Except(_unresolvedJobs).Any())
                 ShowCriticalAlert("检测到发送结果待确认的任务。\n"+
-                    "请查看「任务与恢复」，在 Signal 核对后再决定后续操作。");
+                    "请打开「异常恢复」，对照 Signal 核对实际发送结果。");
             _unresolvedJobs.Clear();
             _unresolvedJobs.UnionWith(unresolved);
 
@@ -448,7 +445,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            var response=await SendAsync(ControlCommands.LiveBatchList,4000);
+            var response=await SendAsync(ControlCommands.BatchAlerts,4000);
             var jobs=Unwrap<List<LiveBatchItem>>(response);
             var runningCount=jobs.Count(x=>x.State=="Running");
             _hasLiveJobs=runningCount>0;
@@ -475,7 +472,7 @@ public partial class MainWindow : Window
                     ShowCriticalAlert(
                         $"群组任务需要处理\n剧本：{job.ScriptName}\n"+
                         $"群组：{job.GroupName}\n进度：{job.Cursor}/{job.TotalSteps}\n"+
-                        $"状态：{job.State}\n{job.Detail}");
+                        $"状态：{StatusLabels.Task(job.State)}\n{job.Detail}");
             }
             _batchAlerts.IntersectWith(current);
         }
@@ -495,8 +492,7 @@ public partial class MainWindow : Window
         if(!reply.GetProperty("Ok").GetBoolean())
             throw new IOException(reply.TryGetProperty("Error",out var err)
                 ?err.GetString():"读取后台数据失败。");
-        return JsonSerializer.Deserialize<T>(
-            reply.GetProperty("Data").GetRawText())
+        return reply.GetProperty("Data").Deserialize<T>()
             ??throw new IOException("后台数据不完整。");
     }
 
@@ -543,11 +539,12 @@ public partial class MainWindow : Window
 
     void ShowNextCritical()
     {
-        if(!IsLoaded || !_criticalQueue.TryBegin(out var message))return;
+        if(!IsLoaded || OwnedWindows.OfType<Window>().Any(w=>w.IsVisible) ||
+           !_criticalQueue.TryBegin(out var message))return;
         UpdateAlertSummary();
         Dispatcher.BeginInvoke(new Action(()=>
         {
-            if(!IsLoaded)
+            if(!IsLoaded || OwnedWindows.OfType<Window>().Any(w=>w.IsVisible))
             {
                 // Do not lose a queued alert when switching or reloading
                 // the window between enqueue and modal presentation.
@@ -567,7 +564,7 @@ public partial class MainWindow : Window
                 Navigate("tasks",forCriticalAlert:true);
                 Topmost=true;
                 Activate();
-                MessageBox.Show(this,
+                NoticeWindow.ShowMessage(this,
                     CriticalAlertQueue.DialogText(message),
                     "Signal 调度台 - 重要提醒",
                     MessageBoxButton.OK,MessageBoxImage.Warning);
@@ -736,7 +733,7 @@ public partial class MainWindow : Window
                 State(signalDiagnostic,"LastExitCategory")));
             await File.WriteAllTextAsync(picker.FileName,report,
                 new System.Text.UTF8Encoding(true));
-            MessageBox.Show(this,
+            NoticeWindow.ShowMessage(this,
                 "脱敏诊断报告已保存。\n"+
                 "报告不包含手机号、群名、账号备注、剧本正文、授权密钥或原始日志。\n"+
                 "如果后台不可用，相应状态会显示为未知。",
@@ -744,7 +741,7 @@ public partial class MainWindow : Window
         }
         catch(Exception)
         {
-            MessageBox.Show(this,"无法保存诊断报告，请检查磁盘空间和保存位置的写入权限。",
+            NoticeWindow.ShowMessage(this,"无法保存诊断报告，请检查磁盘空间和保存位置的写入权限。",
                 "诊断报告保存失败",MessageBoxButton.OK,MessageBoxImage.Warning);
         }
         finally
@@ -771,13 +768,13 @@ public partial class MainWindow : Window
         await using var pipe=new NamedPipeClientStream(
             ".","SignalScheduler.V8.Control",
             PipeDirection.InOut,PipeOptions.Asynchronous);
-        await pipe.ConnectAsync(timeoutMs,cts.Token);
+        await pipe.ConnectAsync(timeoutMs,cts.Token).ConfigureAwait(false);
         using var reader=new StreamReader(pipe,leaveOpen:true);
         using var writer=new StreamWriter(pipe,leaveOpen:true)
         {AutoFlush=true};
-        await writer.WriteLineAsync(JsonSerializer.Serialize(
-            new ControlRequest(command,payload is null?null:
-                JsonSerializer.SerializeToElement(payload))));
-        return await reader.ReadLineAsync(cts.Token);
+        var line=JsonSerializer.Serialize(new ControlRequest(command,payload is null?null:
+            JsonSerializer.SerializeToElement(payload)));
+        await writer.WriteLineAsync(line.AsMemory(),cts.Token).ConfigureAwait(false);
+        return await reader.ReadLineAsync(cts.Token).ConfigureAwait(false);
     }
 }

@@ -4,7 +4,7 @@
  Title="单群自动实发测试 - Signal 调度台"
  Width="980" Height="750" MinWidth="850" MinHeight="650"
  WindowStartupLocation="CenterOwner"
- Style="{StaticResource Dialog}">
+ Style="{StaticResource Modal}">
  <Window.Resources>
   <Style TargetType="Button" BasedOn="{StaticResource ReadableButtonBase}">
    <Setter Property="Margin" Value="0,0,8,0"/>

@@ -20,7 +20,8 @@ public partial class RunningTasksWindow : UserControl
     readonly ObservableCollection<BatchJobRow> _pageRows=new();
     readonly DispatcherTimer _poll=new(){Interval=TimeSpan.FromSeconds(2)};
     readonly DispatcherTimer _clock=new(){Interval=TimeSpan.FromSeconds(1)};
-     bool _refreshing;
+    bool _refreshing;
+    bool _readingHealth;
     bool _busy;
     bool _snapshotFresh;
     int _page;
@@ -62,10 +63,15 @@ public partial class RunningTasksWindow : UserControl
         if(doc.RootElement.ValueKind!=JsonValueKind.Object ||
            !doc.RootElement.TryGetProperty("Ok",out var ok) ||
            ok.ValueKind!=JsonValueKind.True)
-            throw new IOException("后台拒绝或无法完成任务状态查询。");
+        {
+            var error=doc.RootElement.ValueKind==JsonValueKind.Object &&
+                doc.RootElement.TryGetProperty("Error",out var message) && message.ValueKind==JsonValueKind.String
+                ?message.GetString():null;
+            throw new InvalidOperationException(error??"后台拒绝或无法完成任务状态查询。");
+        }
         if(!doc.RootElement.TryGetProperty("Data",out var data))
             throw new IOException("后台任务数据不完整。");
-        return JsonSerializer.Deserialize<T>(data.GetRawText())
+        return data.Deserialize<T>()
             ??throw new IOException("后台任务数据为空。");
     }
 
@@ -110,11 +116,12 @@ public partial class RunningTasksWindow : UserControl
         if(_refreshing || _busy)return;
         _refreshing=true;
         UpdateSelection();
-        var selectedId=(MonitorGrid.SelectedItem as BatchJobRow)?.JobId;
+
         try
         {
-            var raw=await MainWindow.SendAsync(ControlCommands.LiveBatchList,10000);
+            var raw=await MainWindow.SendAsync(ControlCommands.BatchMonitor,10000);
             var incoming=Unwrap<List<LiveBatchItem>>(raw);
+            var selectedId=(MonitorGrid.SelectedItem as BatchJobRow)?.JobId;
             var previous=_jobs.ToDictionary(x=>x.JobId,StringComparer.Ordinal);
             var ordered=new List<BatchJobRow>(incoming.Count);
             foreach(var item in incoming)
@@ -136,37 +143,11 @@ public partial class RunningTasksWindow : UserControl
                 LiveTaskMonitor.IsCurrent(x.Snapshot) &&
                 LiveTaskMonitor.NeedsAttention(x.Snapshot))}";
             RebuildPage(selectedId);
-            try
-            {
-                var readRaw=await MainWindow.SendAsync(ControlCommands.ReadHealth,5000);
-                var health=Unwrap<ReadHealthSnapshot>(readRaw);
-                string code=health.LastReceiptRpcCode switch
-                {
-                    "RPC_ACCEPTED"=>"Signal 已接受回执",
-                    "NO_PENDING_FOR_SPEAKER"=>"本轮账号群组无待处理消息",
-                    "READ_DISABLED"=>"已读功能已关闭",
-                    "RPC_INTERNAL_ERROR"=>"Signal RPC 内部错误",
-                    "RPC_TIMEOUT"=>"Signal RPC 超时",
-                    "RPC_MISMATCH"=>"RPC 请求回执不匹配",
-                    "READ_STREAM_UNAVAILABLE"=>"消息接收监听已断开，本轮未能核实已读",
-                    "READ_QUEUE_INCOMPLETE"=>"待读消息未处理完，本群应暂停",
-                    "READ_PHASE_TIMEOUT"=>"发言前已读处理超时",
-                    ""=>"暂无处理记录",
-                    _=>health.LastReceiptRpcCode
-                };
-                ReceiptStatusText.Text=$"已读回执诊断（全局最近一次）：{code} · "+
-                    $"本轮 {health.LastReceiptAccepted}/{health.LastReceiptSelected} 条 RPC 已接受 · "+
-                    $"待处理 {health.Pending} · 结果不明 {health.Unknown} · "+
-                    $"最终失败 {health.Failed} · 上次失败原因 {health.LastReceiptFailureCode}";
-            }
-            catch
-            {
-                ReceiptStatusText.Text="已读回执诊断暂时无法读取，请导出脱敏诊断报告。";
-            }
+            _=RefreshReadHealthAsync();
             StatusText.Text=currentCount==0
                 ?"没有正在运行或等待处理的任务。已结束任务请进入「历史记录」查看。"
                 :"状态读取成功 · 最后更新："+DateTime.Now.ToString("HH:mm:ss")+
-                    "。如需处理未知发送结果，请进入异常恢复中心。";
+                    "。任务中断后可选中该群，点击「手动继续」。";
         }
         catch(Exception)
         {
@@ -178,6 +159,41 @@ public partial class RunningTasksWindow : UserControl
             _refreshing=false;
             UpdateSelection();
         }
+    }
+
+    // Read diagnostics can time out independently of a fresh task snapshot.
+    async Task RefreshReadHealthAsync()
+    {
+        if(_readingHealth)return;
+        _readingHealth=true;
+        try
+        {
+            var readRaw=await MainWindow.SendAsync(ControlCommands.ReadHealth,5000);
+            var health=Unwrap<ReadHealthSnapshot>(readRaw);
+            string code=health.LastReceiptRpcCode switch
+            {
+                "RPC_ACCEPTED"=>"Signal 已接受回执",
+                "NO_PENDING_FOR_SPEAKER"=>"本轮账号群组无待处理消息",
+                "READ_DISABLED"=>"已读功能已关闭",
+                "RPC_INTERNAL_ERROR"=>"Signal RPC 内部错误",
+                "RPC_TIMEOUT"=>"Signal RPC 超时",
+                "RPC_MISMATCH"=>"RPC 请求回执不匹配",
+                "READ_STREAM_UNAVAILABLE"=>"消息接收监听已断开，本轮未能核实已读",
+                "READ_QUEUE_INCOMPLETE"=>"待读消息未处理完，本群应暂停",
+                "READ_PHASE_TIMEOUT"=>"发言前已读处理超时",
+                ""=>"暂无处理记录",
+                _=>health.LastReceiptRpcCode
+            };
+            ReceiptStatusText.Text=$"已读回执诊断（全局最近一次）：{code} · "+
+                $"本轮 {health.LastReceiptAccepted}/{health.LastReceiptSelected} 条 RPC 已接受 · "+
+                $"待处理 {health.Pending} · 结果不明 {health.Unknown} · "+
+                $"最终失败 {health.Failed} · 上次失败原因 {health.LastReceiptFailureCode}";
+        }
+        catch
+        {
+            ReceiptStatusText.Text="已读回执诊断暂时无法读取，请导出脱敏诊断报告。";
+        }
+        finally{_readingHealth=false;}
     }
 
     void FilterChanged(object sender,SelectionChangedEventArgs e)
@@ -226,7 +242,13 @@ public partial class RunningTasksWindow : UserControl
             $"进度：{row.Progress} · 状态：{row.StateDisplay} · 阶段：{row.Phase}\n"+
             $"说明：{row.Detail}"+
             (LiveTaskMonitor.NeedsAttention(row.Snapshot)
-                ?"\n该任务可能需要人工核对。未知发送结果请使用异常恢复中心；恢复暂停任务前务必确认异常已解决。":"");
+                ?"\n请排除故障后点击「手动继续」，按原始剧本核对发送位置。":"");
+    }
+
+    internal static async Task<ResumePreview> GetPreviewAsync(string id,int? around=null)
+    {
+        var raw=await MainWindow.SendAsync(ControlCommands.ResumePreview,15000,new ResumePreviewRequest(id,around));
+        return await Task.Run(()=>Unwrap<ResumePreview>(raw));
     }
 
     async Task ControlAsync(string action)
@@ -236,35 +258,55 @@ public partial class RunningTasksWindow : UserControl
         if(action=="pause" && !row.CanPause)return;
         if(action=="resume" && !row.CanResume)return;
         if(action=="stop" && !row.CanStop)return;
-
-        if(action is "resume" or "stop")
-        {
-            var question=action=="resume"
-                ?$"确定手动继续群「{row.GroupName}」吗？\n当前任务说明：{row.Detail}\n请先确认异常已解决、没有待核对的消息；后台仍会再次校验发送记录。"
-                :$"确定停止群「{row.GroupName}」吗？停止后不能从原位置直接继续。";
-            if(MessageBox.Show(Window.GetWindow(this),question,
-                "确认任务操作",MessageBoxButton.YesNo,
-                MessageBoxImage.Warning)!=MessageBoxResult.Yes)return;
-        }
-
+        var owner=Window.GetWindow(this);
+        var jobId=row.JobId;
+        string? notice=null;
         _busy=true;
         UpdateSelection();
         try
         {
-            var result=Unwrap<LiveBatchItem>(await MainWindow.SendAsync(
-                ControlCommands.LiveBatchControl,15000,
-                new LiveBatchControlRequest(row.JobId,action)));
-            StatusText.Text=$"任务已更新：{StatusLabels.Task(result.State)}。{result.Detail}";
+            if(action=="resume")
+            {
+                StatusText.Text="正在核对任务进度和发送记录…";
+                var preview=await GetPreviewAsync(jobId);
+                if(!IsLoaded || !IsVisible || owner?.IsVisible!=true ||
+                   (MonitorGrid.SelectedItem as BatchJobRow)?.JobId!=jobId)return;
+                ResumeChoice choice;
+                if(preview.Direct)
+                    choice=new(jobId,preview.Revision,"direct",preview.Focus);
+                else
+                {
+                    var dialog=new ResumeWindow(preview){Owner=owner};
+                    if(dialog.ShowDialog()!=true || dialog.Choice is null)return;
+                    choice=dialog.Choice;
+                }
+                var applied=Unwrap<ResumeResult>(await MainWindow.SendAsync(
+                    ControlCommands.ResumeApply,15000,choice));
+                notice=applied.Detail;
+            }
+            else
+            {
+                if(action=="stop" && NoticeWindow.ShowMessage(owner,
+                    $"确定停止群「{row.GroupName}」吗？停止后不能从原位置直接继续。",
+                    "确认停止任务",MessageBoxButton.YesNo,MessageBoxImage.Warning)!=MessageBoxResult.Yes)return;
+                var result=Unwrap<LiveBatchItem>(await MainWindow.SendAsync(
+                    ControlCommands.LiveBatchControl,15000,new LiveBatchControlRequest(jobId,action)));
+                notice=$"任务已更新：{StatusLabels.Task(result.State)}。{result.Detail}";
+            }
         }
-        catch(Exception)
+        catch(Exception ex)
         {
             _snapshotFresh=false;
-            StatusText.Text="任务操作结果不明确。请刷新或前往异常恢复中心核对；不要重复点击。";
+            notice=ex is InvalidOperationException?ex.Message:
+                "未能确认后台操作结果。请刷新并核对实际进度，不要连续点击。";
+            if(IsVisible)NoticeWindow.ShowMessage(owner,notice,"请核对任务状态",
+                MessageBoxButton.OK,MessageBoxImage.Warning);
         }
         finally
         {
             _busy=false;
             await RefreshAsync();
+            if(notice is not null && _snapshotFresh)StatusText.Text=notice;
         }
     }
 

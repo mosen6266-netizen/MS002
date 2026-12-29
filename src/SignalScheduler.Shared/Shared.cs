@@ -12,6 +12,9 @@ public sealed record SignalSendResult(SignalDeliveryOutcome Outcome, string? Pro
 
 public sealed record DispatchIdentity(string JobId,string RunToken,long RunCycle,long Cursor,string GroupId,string AccountId,string PayloadHash)
 {
+    // Scheduling fence only. Never part of the persisted dispatch key or wire payload.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public long? ResumeEpoch {get;init;}
     public string DispatchKey {
         get {
             var raw=string.Join("|",JobId,RunToken,RunCycle,Cursor,GroupId,AccountId,PayloadHash);
@@ -52,6 +55,10 @@ public sealed record DashboardAccount(long LegacyId,string Account,string Label,
 public sealed record DashboardGroup(long LegacyId,string Account,string GroupId,string Name,bool Enabled);
 public sealed record DashboardScript(long LegacyId,string Name,long StepCount);
 public sealed record DashboardJob(long LegacyId,string Name,string GroupId,string State,long Cursor,bool RecoveryRequired);
+
+public sealed record DashboardPulse(
+    string SignalState,string SignalDetail,string SignalCliVersion,int LiveSignalAccounts,
+    bool LegacyDetected,bool MetadataMigrated,int Groups,int Scripts,IReadOnlyList<string> Pending);
 
 public sealed record DashboardSnapshot(
     string Version,
@@ -251,7 +258,7 @@ public sealed record LiveBatchHistoryDetail(
 public sealed record LiveBatchItem(
     string JobId,string ScriptName,string GroupId,string GroupName,
     string State,long Cursor,int TotalSteps,long NextDueMs,string Detail,
-    long EstimatedRemainingMs=0,string DispatchState="",string RuntimePhase="");
+    long EstimatedRemainingMs=0,string DispatchState="",string RuntimePhase="",bool Recoverable=false);
 /// <summary>Internal, not a UI-supplied raw file path.</summary>
 public sealed record SignalMessagePayload(string Message,string? AttachmentPath);
 
@@ -278,6 +285,7 @@ public static class ControlCommands
     public const string Status="status";
     public const string Ping="ping";
     public const string Dashboard="dashboard";
+    public const string DashboardPulse="dashboard-pulse";
     public const string SignalStatus="signal-status";
     public const string StartLink="start-link";
     public const string LinkStatus="link-status";
@@ -319,4 +327,8 @@ public static class ControlCommands
     public const string LiveBatchHistoryDetail="live-batch-history-detail";
     public const string LiveBatchHistoryPage="live-batch-history-page";
     public const string LiveBatchControl="live-batch-control";
+    public const string ResumePreview="batch-resume-preview";
+    public const string ResumeApply="batch-resume-apply";
+    public const string BatchMonitor="batch-monitor";
+    public const string BatchAlerts="batch-alerts";
 }

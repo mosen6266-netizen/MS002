@@ -3,7 +3,7 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  Title="连接 Signal 账号" Height="700" Width="538" MinHeight="455" MinWidth="460" MaxHeight="{Binding Source={x:Static SystemParameters.WorkArea},Path=Height}"
  WindowStartupLocation="CenterOwner" ResizeMode="CanResize"
- Style="{StaticResource Dialog}">
+ Style="{StaticResource Modal}">
  <Window.Resources>
   <Style x:Key="FinishAccountButton" TargetType="Button" BasedOn="{StaticResource Primary}">
    <Style.Triggers>

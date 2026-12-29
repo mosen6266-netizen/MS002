@@ -43,7 +43,7 @@ public partial class PreviewTasksWindow : Window
         if(!root.GetProperty("Ok").GetBoolean())
             throw new IOException(root.TryGetProperty("Error",out var err)
                 ?err.GetString():"后台处理失败");
-        return JsonSerializer.Deserialize<T>(root.GetProperty("Data").GetRawText())
+        return root.GetProperty("Data").Deserialize<T>()
             ??throw new IOException("后台返回的任务数据格式不正确。");
     }
 
@@ -130,7 +130,7 @@ public partial class PreviewTasksWindow : Window
             StatusText.Text="请先勾选至少一个已保存的群组。";
             return;
         }
-        if(MessageBox.Show(this,
+        if(NoticeWindow.ShowMessage(this,
             $"创建 {chosen.Length} 个预演任务，使用剧本「{script.Name}」？\n\n"+
             "注意：这里只验证调度和恢复，不向任何 Signal 群发送消息。",
             "确认开始预演",MessageBoxButton.YesNo,MessageBoxImage.Question)
@@ -161,7 +161,7 @@ public partial class PreviewTasksWindow : Window
     async Task ControlAsync(string action)
     {
         if(TasksGrid.SelectedItem is not PreviewTaskRow selected) return;
-        if(action=="stop" && MessageBox.Show(this,
+        if(action=="stop" && NoticeWindow.ShowMessage(this,
             "停止后不能直接继续该任务。确定要永久停止这次预演吗？",
             "确认停止",MessageBoxButton.YesNo,MessageBoxImage.Warning)
             !=MessageBoxResult.Yes) return;

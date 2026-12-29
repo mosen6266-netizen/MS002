@@ -384,7 +384,11 @@ public sealed partial class StateStore
         await using(var job=c.CreateCommand())
         {
             job.Transaction=tx;
-            job.CommandText="SELECT state,cursor FROM v8_jobs WHERE job_id=$j";
+            job.CommandText="""
+                SELECT state,cursor FROM v8_jobs WHERE job_id=$j AND ($epoch IS NULL OR $epoch=COALESCE(
+                    (SELECT MAX(id) FROM v8_event_log WHERE job_id=$j AND event_type='batch_resume'),0))
+                """;
+            job.Parameters.AddWithValue("$epoch",(object?)d.ResumeEpoch??DBNull.Value);
             job.Parameters.AddWithValue("$j",d.JobId);
             await using var r=await job.ExecuteReaderAsync(ct);
             if(!await r.ReadAsync(ct) ||

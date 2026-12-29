@@ -4,7 +4,7 @@
  Title="真实发送诊断（单条、需人工确认）"
  Height="625" Width="790" MinWidth="690" MinHeight="545"
  WindowStartupLocation="CenterOwner"
- Style="{StaticResource Dialog}">
+ Style="{StaticResource Modal}">
  <Window.Resources>
   <Style TargetType="Button" BasedOn="{StaticResource ReadableButtonBase}">
    <Setter Property="Margin" Value="0,0,8,0"/>

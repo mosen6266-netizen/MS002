@@ -26,8 +26,7 @@ public partial class LicenseWindow : UserControl
         if(!root.GetProperty("Ok").GetBoolean())
             throw new IOException(root.TryGetProperty("Error",out var err)
                 ?err.GetString():"授权操作失败。");
-        return JsonSerializer.Deserialize<LicensePublicStatus>(
-            root.GetProperty("Data").GetRawText())
+        return root.GetProperty("Data").Deserialize<LicensePublicStatus>()
             ??throw new IOException("无法读取授权状态。");
     }
 
@@ -82,7 +81,7 @@ public partial class LicenseWindow : UserControl
             FeedbackText.Text="请输入卡密。";
             return;
         }
-        if(MessageBox.Show(Window.GetWindow(this),
+        if(NoticeWindow.ShowMessage(Window.GetWindow(this),
             "首次激活可能立即开始计算卡密有效期，并绑定当前设备。\n\n确定要激活吗？",
             "确认卡密激活",MessageBoxButton.YesNo,MessageBoxImage.Warning)
             !=MessageBoxResult.Yes) return;
@@ -99,7 +98,7 @@ public partial class LicenseWindow : UserControl
         catch(Exception ex)
         {
             FeedbackText.Text=$"激活失败：{ex.Message}";
-            MessageBox.Show(Window.GetWindow(this),ex.Message,"授权激活失败",
+            NoticeWindow.ShowMessage(Window.GetWindow(this),ex.Message,"授权激活失败",
                 MessageBoxButton.OK,MessageBoxImage.Warning);
         }
         finally

@@ -160,7 +160,7 @@ public partial class LiveBatchWindow : UserControl
         if(!result.TryGetProperty("Ok",out var success) || !success.GetBoolean())
             throw new IOException(result.TryGetProperty("Error",out var error)
                 ?error.GetString():"后台拒绝了请求。");
-        return JsonSerializer.Deserialize<T>(result.GetProperty("Data").GetRawText())
+        return result.GetProperty("Data").Deserialize<T>()
             ??throw new IOException("后台返回的任务数据不完整。");
     }
 
@@ -346,7 +346,7 @@ public partial class LiveBatchWindow : UserControl
             StatusText.Text=result.CanStart
                 ?$"运行条件检查通过，含 {result.Issues.Count} 条提醒。"
                 :$"运行条件检查发现 {result.Issues.Count(x=>x.Level=="错误")} 个阻止启动的问题。";
-            MessageBox.Show(Window.GetWindow(this),FormatPreflight(result),
+            NoticeWindow.ShowMessage(Window.GetWindow(this),FormatPreflight(result),
                 "运行前健康检查",MessageBoxButton.OK,
                 result.CanStart?MessageBoxImage.Information:MessageBoxImage.Warning);
         }
@@ -383,7 +383,7 @@ public partial class LiveBatchWindow : UserControl
             if(!readiness.CanStart)
             {
                 StatusText.Text="启动已阻止，请先解决运行条件检查中的错误。";
-                MessageBox.Show(Window.GetWindow(this),FormatPreflight(readiness),
+                NoticeWindow.ShowMessage(Window.GetWindow(this),FormatPreflight(readiness),
                     "无法启动任务",MessageBoxButton.OK,MessageBoxImage.Warning);
                 return;
             }
@@ -402,7 +402,7 @@ public partial class LiveBatchWindow : UserControl
                 $"实际可发送：{media.SendableRows} 条 / 原有 {media.TotalRows} 条\n"+
                 $"选中群组：{ids.Length} 个\n"+
                 "这些内容将真实发送到选定群组，确定开始？"+warning;
-            if(MessageBox.Show(Window.GetWindow(this),preview,
+            if(NoticeWindow.ShowMessage(Window.GetWindow(this),preview,
                 mediaProblems?"确认旧图片缺失处理与真实发送":"确认真实发送",
                 MessageBoxButton.YesNo,MessageBoxImage.Warning)!=MessageBoxResult.Yes)
                 return;
@@ -495,7 +495,7 @@ public sealed class BatchJobRow : INotifyPropertyChanged
     public string Progress=>$"{Cursor}/{TotalSteps}";
     public string StateDisplay=>StatusLabels.Task(State);
     public bool CanPause=>State=="Running";
-    public bool CanResume=>State=="Paused" && Cursor<TotalSteps;
+    public bool CanResume=>State is "Paused" or "WaitingSignal" or "RecoveryRequired" || _snapshot.Recoverable;
     public bool CanStop=>State is "Running" or "Paused" or "RecoveryRequired" or "WaitingSignal";
     public event PropertyChangedEventHandler? PropertyChanged;
 

@@ -45,8 +45,7 @@ public partial class RecoveryCenterWindow : UserControl
             var root=doc.RootElement;
             if(!root.GetProperty("Ok").GetBoolean())
                 throw new IOException(root.TryGetProperty("Error",out var errorValue)?errorValue.GetString():"读取失败");
-            var overview=JsonSerializer.Deserialize<RecoveryOverview>(
-                root.GetProperty("Data").GetRawText())
+            var overview=root.GetProperty("Data").Deserialize<RecoveryOverview>()
                 ??throw new IOException("任务记录格式错误。");
 
             _overview=overview;
@@ -154,7 +153,7 @@ public partial class RecoveryCenterWindow : UserControl
            JobsGrid.SelectedItem is not RecoveryJobItem job || job.IsLegacy ||
            job.State is not ("Running" or "WaitingSignal" or "Stopping")) return;
         var confirmedSnapshot=_overview;
-        var answer=MessageBox.Show(Window.GetWindow(this),
+        var answer=NoticeWindow.ShowMessage(Window.GetWindow(this),
             $"确认暂停任务「{job.Name}」？\n\n如果已有消息进入发送阶段，暂停不会撤回这条消息，必须核对发送记录。",
             "确认手动暂停",MessageBoxButton.YesNo,MessageBoxImage.Warning);
         if(answer!=MessageBoxResult.Yes) return;
@@ -182,8 +181,7 @@ public partial class RecoveryCenterWindow : UserControl
             var root=doc.RootElement;
             if(!root.GetProperty("Ok").GetBoolean())
                 throw new IOException(root.TryGetProperty("Error",out var errorValue)?errorValue.GetString():"暂停失败");
-            var result=JsonSerializer.Deserialize<PauseJobResult>(
-                root.GetProperty("Data").GetRawText())
+            var result=root.GetProperty("Data").Deserialize<PauseJobResult>()
                 ??throw new IOException("任务状态格式错误。");
             await RefreshAsync();
             if(_snapshotFresh)
@@ -223,7 +221,7 @@ public partial class RecoveryCenterWindow : UserControl
             ?"我已经在 Signal 群中核实这条消息确实已发出；不再重发，游标前进一步。"
             :"我已经在 Signal 群中核实这条消息没有发出；留在原位置，稍后可手动继续。";
         var confirmedSnapshot=_overview;
-        var confirmation=MessageBox.Show(Window.GetWindow(this),
+        var confirmation=NoticeWindow.ShowMessage(Window.GetWindow(this),
             $"你正在人工裁定一条真实发送的未知结果。\n\n任务：{job.JobId}\n"+
             $"发送记录：{message.DispatchKey}\n\n结论：{description}\n\n"+
             $"核对依据：{evidence}\n\n该操作会写入持久审计记录，不能撤回。确定吗？",
@@ -261,8 +259,7 @@ public partial class RecoveryCenterWindow : UserControl
             if(!root.GetProperty("Ok").GetBoolean())
                 throw new IOException(root.TryGetProperty("Error",out var err)
                     ?err.GetString():"后台拒绝这次裁定。");
-            var result=JsonSerializer.Deserialize<ManualDispatchReviewResult>(
-                root.GetProperty("Data").GetRawText())
+            var result=root.GetProperty("Data").Deserialize<ManualDispatchReviewResult>()
                 ??throw new IOException("后台未返回有效的审计结果。");
             EvidenceBox.Clear();
             await RefreshAsync();
